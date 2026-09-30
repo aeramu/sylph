@@ -1,20 +1,7 @@
 import { createEffect, createSignal, For, Match, Switch, onCleanup, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import type { PermissionMode } from '../../../types';
-
-interface PermissionModeOption {
-  value: PermissionMode;
-  label: string;
-  description: string;
-  tone?: 'warning';
-}
-
-const OPTIONS: PermissionModeOption[] = [
-  { value: 'read-only', label: 'Read only', description: 'Inspect files; block changes and side effects' },
-  { value: 'safe', label: 'Ask for approval', description: 'Allow safe workspace actions; ask before risky or external actions' },
-  { value: 'ai', label: 'Auto approve', description: 'Let the model selected in Settings review safety' },
-  { value: 'relaxed', label: 'Relaxed', description: 'Allow everything except catastrophic commands', tone: 'warning' },
-];
+import { PERMISSION_MODE_OPTIONS as OPTIONS } from '../../../lib/permissionModes';
 
 function PermissionIcon(props: { mode: PermissionMode }) {
   return (

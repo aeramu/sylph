@@ -1,4 +1,4 @@
-import { sendChat, type SendChatResult } from "../chat/chatService.ts";
+import { sendChat, type SendChatCommand, type SendChatResult } from "../chat/chatService.ts";
 import { getProjectById } from "../projects/projectRepository.ts";
 import { getSchedule, getSchedules, saveSchedule } from "./schedulerRepository.ts";
 import { calculateNextRun } from "./schedulerTime.ts";
@@ -6,12 +6,9 @@ import type { Schedule } from "./schedulerTypes.ts";
 
 export const SCHEDULER_INTERVAL_MS = 30_000;
 
-export type ScheduledChatSender = (input: {
-  prompt: string;
-  modelId?: string;
-  projectId?: string;
-  directoryId?: string;
-}) => Promise<SendChatResult>;
+export type ScheduledChatSender = (input: Pick<SendChatCommand,
+  "prompt" | "modelId" | "thinkingLevel" | "permissionMode" | "projectId" | "directoryId"
+>) => Promise<SendChatResult>;
 
 export interface ScheduleRunResult {
   scheduleId: string;
@@ -76,6 +73,8 @@ export async function runSchedule(
     const result = await (options.sender ?? sendChat)({
       prompt: schedule.prompt,
       ...(schedule.modelId ? { modelId: schedule.modelId } : {}),
+      ...(schedule.thinkingLevel ? { thinkingLevel: schedule.thinkingLevel } : {}),
+      ...(schedule.permissionMode ? { permissionMode: schedule.permissionMode } : {}),
       ...(schedule.projectId ? { projectId: schedule.projectId } : {}),
       ...(schedule.projectId && schedule.directoryId ? { directoryId: schedule.directoryId } : {}),
     });

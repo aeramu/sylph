@@ -1,4 +1,5 @@
 import { api } from '../../lib/api';
+import { THINKING_LEVELS, type PermissionMode, type ThinkingLevel } from '../../types';
 
 export type ScheduleKind = 'once' | 'cron';
 
@@ -7,6 +8,8 @@ export interface Schedule {
   name: string;
   prompt: string;
   modelId?: string;
+  thinkingLevel?: ThinkingLevel;
+  permissionMode?: PermissionMode;
   kind: ScheduleKind;
   runAt?: string;
   cron?: string;
@@ -27,11 +30,28 @@ export interface SchedulePatch {
   name?: string;
   prompt?: string;
   modelId?: string | null;
+  thinkingLevel?: ThinkingLevel | null;
+  permissionMode?: PermissionMode | null;
   kind?: ScheduleKind;
   runAt?: string;
   cron?: string;
   timezone?: string;
   enabled?: boolean;
+}
+
+export interface ScheduleCreate extends SchedulePatch {
+  name: string;
+  prompt: string;
+  kind: ScheduleKind;
+  timezone: string;
+  projectId?: string;
+  directoryId?: string;
+}
+
+export function createSchedule(input: ScheduleCreate): Promise<Schedule> {
+  return api('/api/schedules', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
 }
 
 export async function listAllSchedules(): Promise<Schedule[]> {
@@ -60,10 +80,13 @@ export function deleteSchedule(schedule: Schedule): Promise<{ success: boolean }
   return api(`/api/schedules/${encodeURIComponent(schedule.id)}${query}`, { method: 'DELETE' });
 }
 
-export async function listScheduleModels(): Promise<Array<{ value: string; label: string }>> {
-  const data = await api<{ models: Array<{ id: string; provider: string; value?: string }> }>('/api/models');
+export async function listScheduleModels(): Promise<Array<{ value: string; label: string; thinkingLevels?: ThinkingLevel[] }>> {
+  const data = await api<{ models: Array<{ id: string; provider: string; value?: string; thinkingLevels?: unknown[] }> }>('/api/models');
   return data.models.map((model) => ({
     value: model.value || `${model.provider}/${model.id}`,
     label: `${model.provider} / ${model.id}`,
+    thinkingLevels: Array.isArray(model.thinkingLevels)
+      ? model.thinkingLevels.filter((level): level is ThinkingLevel => THINKING_LEVELS.some((option) => option.value === level))
+      : undefined,
   }));
 }

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { badRequest, notFound } from "../../platform/http/errors.ts";
+import { isPermissionMode, type PermissionMode } from "../permissions/permissionTypes.ts";
 import {
   deleteStoredSchedule, getSchedule, getSchedules, saveSchedule, saveSchedules,
 } from "./schedulerRepository.ts";
 import { calculateNextRun, isValidTimezone, parseOnceRunAt } from "./schedulerTime.ts";
-import type { Schedule, ScheduleInput, ScheduleKind } from "./schedulerTypes.ts";
+import { isScheduleThinkingLevel, type Schedule, type ScheduleInput, type ScheduleKind, type ScheduleThinkingLevel } from "./schedulerTypes.ts";
 
 export interface ScheduleOwnership {
   projectId?: string;
@@ -19,6 +20,18 @@ function text(value: unknown, field: string): string {
 function modelId(value: unknown): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   return text(value, "modelId");
+}
+
+function thinkingLevel(value: unknown): ScheduleThinkingLevel | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (!isScheduleThinkingLevel(value)) badRequest("Invalid thinkingLevel");
+  return value;
+}
+
+function permissionMode(value: unknown): PermissionMode | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (!isPermissionMode(value)) badRequest("permissionMode must be read-only, safe, ai, or relaxed");
+  return value;
 }
 
 function kind(value: unknown): ScheduleKind {
@@ -77,6 +90,8 @@ export function createSchedule(input: ScheduleInput, ownership: ScheduleOwnershi
     name: text(input.name, "name"),
     prompt: text(input.prompt, "prompt"),
     modelId: modelId(input.modelId),
+    thinkingLevel: thinkingLevel(input.thinkingLevel),
+    permissionMode: permissionMode(input.permissionMode),
     ...timing,
     enabled: input.enabled !== false,
     ...(ownership.projectId ? { projectId: ownership.projectId } : {}),
@@ -117,6 +132,8 @@ export function updateSchedule(id: string, input: ScheduleInput, projectId?: str
     name: text(combined.name, "name"),
     prompt: text(combined.prompt, "prompt"),
     modelId: input.modelId === undefined ? current.modelId : modelId(input.modelId),
+    thinkingLevel: input.thinkingLevel === undefined ? current.thinkingLevel : thinkingLevel(input.thinkingLevel),
+    permissionMode: input.permissionMode === undefined ? current.permissionMode : permissionMode(input.permissionMode),
     ...timing,
     enabled,
     lastError: undefined,

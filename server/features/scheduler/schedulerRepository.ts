@@ -1,5 +1,7 @@
 import { SCHEDULES_FILE } from "../../config.ts";
 import { JsonFileStore } from "../../platform/filesystem/jsonFileStore.ts";
+import { normalizePermissionMode } from "../permissions/permissionTypes.ts";
+import { isScheduleThinkingLevel } from "./schedulerTypes.ts";
 import type { Schedule, ScheduleKind } from "./schedulerTypes.ts";
 
 function optionalString(value: unknown): string | undefined {
@@ -16,6 +18,8 @@ function normalizeSchedule(value: unknown): Schedule | undefined {
     name: record.name,
     prompt: record.prompt,
     ...(optionalString(record.modelId) ? { modelId: optionalString(record.modelId) } : {}),
+    ...(isScheduleThinkingLevel(record.thinkingLevel) ? { thinkingLevel: record.thinkingLevel } : {}),
+    ...(normalizePermissionMode(record.permissionMode) ? { permissionMode: normalizePermissionMode(record.permissionMode) } : {}),
     kind,
     ...(optionalString(record.runAt) ? { runAt: optionalString(record.runAt) } : {}),
     ...(optionalString(record.cron) ? { cron: optionalString(record.cron) } : {}),

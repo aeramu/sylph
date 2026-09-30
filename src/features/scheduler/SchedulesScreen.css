@@ -51,6 +51,9 @@
   font-size: 1rem;
 }
 .schedules-close:hover, .schedule-editor-header button:hover { color: var(--text-primary); background: rgba(255,255,255,0.07); }
+.schedules-header-actions { display: flex; align-items: center; gap: 0.7rem; }
+.schedules-add { padding: var(--action-padding); border: 1px solid var(--accent); border-radius: var(--control-radius); color: white; background: var(--accent); font: inherit; font-size: var(--action-font-size); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.schedules-add:hover { background: var(--accent-hover); }
 
 .schedules-main { width: min(1120px, calc(100% - 2.8rem)); margin: 0 auto; padding: 1.45rem 0 4rem; }
 .schedules-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
@@ -150,6 +153,8 @@
 }
 
 @media (max-width: 560px) {
+  .schedules-header { flex-wrap: wrap; gap: 0.85rem; }
+  .schedules-header-actions { margin-left: auto; }
   .schedules-filter-tabs { overflow-x: auto; }
   .schedules-toolbar-fields { flex-direction: column; }
   .schedule-card-body { padding: 0.9rem; }

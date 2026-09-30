@@ -1,6 +1,8 @@
 import express from "express";
 import { handleError } from "../../platform/http/routeError.ts";
 import { getSessionBinding } from "../sessions/workspace/workspaceBindingRepository.ts";
+import { getProjectById } from "../projects/projectRepository.ts";
+import { badRequest } from "../../platform/http/errors.ts";
 import { runSchedule } from "./schedulerRunner.ts";
 import {
   createSchedule, deleteSchedule, getScheduleForProject, listAllSchedules, listSchedules, updateSchedule,
@@ -34,7 +36,18 @@ export function registerSchedulerRoutes(router: express.Router): void {
 
   router.post("/api/schedules", (req, res) => {
     try {
-      res.status(201).json(createSchedule(req.body ?? {}, ownershipForSession(req.body?.sessionId)));
+      const input = req.body ?? {};
+      let ownership = ownershipForSession(input.sessionId);
+      if (input.sessionId === undefined && input.projectId !== undefined) {
+        const project = getProjectById(input.projectId);
+        if (!project) badRequest("Project not found");
+        const directoryId = stringId(input.directoryId);
+        if (project.directories.length && !project.directories.some((directory) => directory.id === directoryId)) {
+          badRequest("Select a starting directory");
+        }
+        ownership = { projectId: project.id, ...(project.directories.length ? { directoryId } : {}) };
+      }
+      res.status(201).json(createSchedule(input, ownership));
     } catch (error) {
       handleError(res, error);
     }

@@ -1,10 +1,20 @@
+import type { PermissionMode } from "../permissions/permissionTypes.ts";
+
 export type ScheduleKind = "once" | "cron";
+export const SCHEDULE_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type ScheduleThinkingLevel = typeof SCHEDULE_THINKING_LEVELS[number];
+
+export function isScheduleThinkingLevel(value: unknown): value is ScheduleThinkingLevel {
+  return typeof value === "string" && SCHEDULE_THINKING_LEVELS.includes(value as ScheduleThinkingLevel);
+}
 
 export interface Schedule {
   id: string;
   name: string;
   prompt: string;
   modelId?: string;
+  thinkingLevel?: ScheduleThinkingLevel;
+  permissionMode?: PermissionMode;
   kind: ScheduleKind;
   /** ISO 8601 instant for a one-time schedule. */
   runAt?: string;
@@ -31,6 +41,9 @@ export interface ScheduleInput {
   prompt?: unknown;
   /** null clears the override and uses the server default. */
   modelId?: unknown;
+  /** null clears the override and uses the server default. */
+  thinkingLevel?: unknown;
+  permissionMode?: unknown;
   kind?: unknown;
   runAt?: unknown;
   cron?: unknown;

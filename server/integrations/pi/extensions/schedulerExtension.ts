@@ -5,9 +5,16 @@ import { getSessionBinding } from "../../../features/sessions/workspace/workspac
 import {
   createSchedule, deleteSchedule, listSchedules, updateSchedule,
 } from "../../../features/scheduler/schedulerService.ts";
-import type { Schedule } from "../../../features/scheduler/schedulerTypes.ts";
+import { SCHEDULE_THINKING_LEVELS, type Schedule } from "../../../features/scheduler/schedulerTypes.ts";
+
+const ExecutionParams = {
+  modelId: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "Provider/model ID for future runs; null uses the server default." })),
+  thinkingLevel: Type.Optional(Type.Union([StringEnum(SCHEDULE_THINKING_LEVELS), Type.Null()], { description: "Thinking level supported by the selected model; null uses the server default." })),
+  permissionMode: Type.Optional(Type.Union([StringEnum(["read-only", "safe", "ai", "relaxed"] as const), Type.Null()], { description: "Permissions for future runs; null uses the default approval policy." })),
+};
 
 const CreateScheduleParams = Type.Object({
+  ...ExecutionParams,
   name: Type.String({ description: "Short descriptive schedule name." }),
   prompt: Type.String({ description: "Self-contained instructions for the future agent run." }),
   kind: StringEnum(["once", "cron"] as const),
@@ -18,6 +25,7 @@ const CreateScheduleParams = Type.Object({
 
 const ListScheduleParams = Type.Object({});
 const UpdateScheduleParams = Type.Object({
+  ...ExecutionParams,
   id: Type.String(),
   name: Type.Optional(Type.String()),
   prompt: Type.Optional(Type.String()),

@@ -18,7 +18,7 @@ vi.mock("../../config.ts", async (importOriginal) => ({
 
 const scheduler = await import("./schedulerService.ts");
 const repository = await import("./schedulerRepository.ts");
-const { runDueSchedules } = await import("./schedulerRunner.ts");
+const { runDueSchedules, runSchedule } = await import("./schedulerRunner.ts");
 const bindings = await import("../sessions/workspace/workspaceBindingRepository.ts");
 const { schedulerExtension } = await import("../../integrations/pi/extensions/schedulerExtension.ts");
 
@@ -151,11 +151,59 @@ describe("scheduler service", () => {
       kind: "once",
       runAt: tomorrow(),
       timezone: "UTC",
+      modelId: "provider/model",
+      thinkingLevel: "high",
+      permissionMode: "read-only",
     }, undefined, undefined, { sessionManager: { getSessionId: () => "chat-1" } });
 
-    expect(result.details.schedule).toMatchObject({ projectId: "project-7", directoryId: "api" });
+    expect(result.details.schedule).toMatchObject({ projectId: "project-7", directoryId: "api", modelId: "provider/model", thinkingLevel: "high", permissionMode: "read-only" });
     expect(tools.get("create_schedule").parameters.properties).not.toHaveProperty("projectId");
     expect(tools.get("create_schedule").parameters.properties).not.toHaveProperty("directoryId");
+    expect(tools.get("create_schedule").parameters.properties).toHaveProperty("thinkingLevel");
+    expect(tools.get("create_schedule").parameters.properties).toHaveProperty("permissionMode");
+    const updated = await tools.get("update_schedule").execute("call-2", {
+      id: result.details.schedule.id, thinkingLevel: "low", permissionMode: "ai",
+    }, undefined, undefined, { sessionManager: { getSessionId: () => "chat-1" } });
+    expect(updated.details.schedule).toMatchObject({ thinkingLevel: "low", permissionMode: "ai" });
+  });
+
+  it("persists execution settings through edits and applies them to due runs and Run now", async () => {
+    const schedule = scheduler.createSchedule({
+      name: "Review", prompt: "Review changes", kind: "once", runAt: tomorrow(), timezone: "UTC",
+      thinkingLevel: "off", permissionMode: "read-only",
+    });
+    expect(repository.getSchedule(schedule.id)).toMatchObject({ thinkingLevel: "off", permissionMode: "read-only" });
+    const sender = vi.fn().mockResolvedValue({ success: true, sessionId: "result" });
+    await runSchedule(schedule.id, { sender });
+    expect(sender).toHaveBeenLastCalledWith({ prompt: "Review changes", thinkingLevel: "off", permissionMode: "read-only" });
+
+    scheduler.updateSchedule(schedule.id, { thinkingLevel: "high", permissionMode: "ai", enabled: true });
+    scheduler.updateSchedule(schedule.id, { name: "Renamed" });
+    expect(repository.getSchedule(schedule.id)).toMatchObject({ thinkingLevel: "high", permissionMode: "ai" });
+    await runDueSchedules({ sender, now: new Date(new Date(schedule.runAt!).getTime() + 1000) });
+    expect(sender).toHaveBeenLastCalledWith({ prompt: "Review changes", thinkingLevel: "high", permissionMode: "ai" });
+
+    scheduler.updateSchedule(schedule.id, { thinkingLevel: null, permissionMode: null });
+    expect(repository.getSchedule(schedule.id)?.thinkingLevel).toBeUndefined();
+    expect(repository.getSchedule(schedule.id)?.permissionMode).toBeUndefined();
+    await runSchedule(schedule.id, { sender });
+    expect(sender).toHaveBeenLastCalledWith({ prompt: "Review changes" });
+  });
+
+  it.each([{ thinkingLevel: "ultra" }, { thinkingLevel: 42 }, { permissionMode: "unsafe" }, { permissionMode: false }])("rejects invalid execution settings %j", (settings) => {
+    const input = { name: "Review", prompt: "Review changes", kind: "once", runAt: tomorrow(), timezone: "UTC" };
+    expect(() => scheduler.createSchedule({ ...input, ...settings })).toThrow(/thinkingLevel|permissionMode/);
+    const schedule = scheduler.createSchedule(input);
+    expect(() => scheduler.updateSchedule(schedule.id, settings)).toThrow(/thinkingLevel|permissionMode/);
+  });
+
+  it("keeps old schedules on defaults and drops invalid stored execution settings", () => {
+    const schedule = scheduler.createSchedule({ name: "Old", prompt: "Summarize", kind: "once", runAt: tomorrow(), timezone: "UTC" });
+    expect(repository.getSchedule(schedule.id)?.thinkingLevel).toBeUndefined();
+    expect(repository.getSchedule(schedule.id)?.permissionMode).toBeUndefined();
+    fs.writeFileSync(schedulesFile, JSON.stringify([{ ...schedule, thinkingLevel: "invalid", permissionMode: "unsafe" }]));
+    expect(repository.getSchedule(schedule.id)?.thinkingLevel).toBeUndefined();
+    expect(repository.getSchedule(schedule.id)?.permissionMode).toBeUndefined();
   });
 });
 

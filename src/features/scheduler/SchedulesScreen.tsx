@@ -1,8 +1,9 @@
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
-import type { ProjectInfo } from '../../types';
+import { THINKING_LEVELS, type PermissionMode, type ProjectInfo, type ThinkingLevel } from '../../types';
+import { PERMISSION_MODE_OPTIONS } from '../../lib/permissionModes';
 import { listProjects } from '../projects/api';
 import {
-  deleteSchedule, listAllSchedules, listScheduleModels, runSchedule, updateSchedule,
+  createSchedule, deleteSchedule, listAllSchedules, listScheduleModels, runSchedule, updateSchedule,
   type Schedule, type SchedulePatch,
 } from './api';
 import './SchedulesScreen.css';
@@ -37,36 +38,65 @@ function directoryLabel(schedule: Schedule, projects: ProjectInfo[]) {
 }
 
 export function ScheduleEditor(props: {
-  schedule: Schedule;
+  schedule?: Schedule;
+  projects?: ProjectInfo[];
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (schedule: Schedule) => Promise<void>;
 }) {
-  const [modelId, setModelId] = createSignal(props.schedule.modelId || '');
+  const [modelId, setModelId] = createSignal(props.schedule?.modelId || '');
+  const [thinkingLevel, setThinkingLevel] = createSignal<ThinkingLevel | ''>(props.schedule?.thinkingLevel || '');
+  const [permissionMode, setPermissionMode] = createSignal<PermissionMode>(props.schedule?.permissionMode || 'safe');
   const [modelError, setModelError] = createSignal('');
   const [models] = createResource(async () => {
     try { return await listScheduleModels(); }
     catch { setModelError('Could not load models. You can keep the saved model or use the server default.'); return []; }
   });
-  const [name, setName] = createSignal(props.schedule.name);
-  const [prompt, setPrompt] = createSignal(props.schedule.prompt);
-  const [kind, setKind] = createSignal<'once' | 'cron'>(props.schedule.kind);
-  const [runAt, setRunAt] = createSignal(props.schedule.runAt || '');
-  const [cron, setCron] = createSignal(props.schedule.cron || '');
-  const [timezone, setTimezone] = createSignal(props.schedule.timezone);
+  const [name, setName] = createSignal(props.schedule?.name || '');
+  const [prompt, setPrompt] = createSignal(props.schedule?.prompt || '');
+  const [kind, setKind] = createSignal<'once' | 'cron'>(props.schedule?.kind || 'cron');
+  const [runAt, setRunAt] = createSignal(props.schedule?.runAt || '');
+  const [cron, setCron] = createSignal(props.schedule?.cron || '0 9 * * *');
+  const [timezone, setTimezone] = createSignal(props.schedule?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const [projectId, setProjectId] = createSignal('');
+  const [directoryId, setDirectoryId] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
+
+  const selectedProject = () => props.projects?.find((project) => project.id === projectId());
+  const thinkingOptions = createMemo(() => {
+    const supported = models()?.find((model) => model.value === modelId())?.thinkingLevels;
+    return THINKING_LEVELS.filter((option) => !supported || supported.includes(option.value));
+  });
+  const selectModel = (value: string) => {
+    setModelId(value);
+    if (thinkingLevel() && !thinkingOptions().some((option) => option.value === thinkingLevel())) setThinkingLevel('');
+  };
+  const unsupportedThinking = () => thinkingLevel() && !thinkingOptions().some((option) => option.value === thinkingLevel());
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const patch: SchedulePatch = {
-        name: name(), prompt: prompt(), modelId: modelId() || null, kind: kind(), timezone: timezone(),
+      const settings = {
+        name: name(), prompt: prompt(), modelId: modelId() || null,
+        thinkingLevel: thinkingLevel() || null, permissionMode: permissionMode(),
+      };
+      const current = props.schedule;
+      const timing: SchedulePatch = {
+        kind: kind(), timezone: timezone(),
         ...(kind() === 'once' ? { runAt: new Date(runAt()).toISOString() } : { cron: cron() }),
       };
-      await updateSchedule(props.schedule, patch);
-      await props.onSaved();
+      if (current) {
+        if (kind() === current.kind) delete timing.kind;
+        if (timezone() === current.timezone) delete timing.timezone;
+        if (runAt() === current.runAt) delete timing.runAt;
+        if (cron() === current.cron) delete timing.cron;
+      }
+      const saved = props.schedule
+        ? await updateSchedule(props.schedule, { ...settings, ...timing })
+        : await createSchedule({ ...settings, ...timing, kind: kind(), timezone: timezone(), ...(projectId() ? { projectId: projectId(), directoryId: directoryId() || undefined } : {}) });
+      await props.onSaved(saved);
       props.onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save schedule');
@@ -84,11 +114,21 @@ export function ScheduleEditor(props: {
   };
 
   return <div class="schedule-editor-overlay" onClick={props.onClose}>
-    <form class="schedule-editor" onSubmit={save} onClick={(event) => event.stopPropagation()}>
-      <div class="schedule-editor-header"><div><div class="schedule-editor-kicker">Edit schedule</div><h2>{props.schedule.name}</h2></div><button type="button" onClick={props.onClose} aria-label="Close">✕</button></div>
+    <form class="schedule-editor" role="dialog" aria-modal="true" aria-label={props.schedule ? 'Edit schedule' : 'Add schedule'} onSubmit={save} onClick={(event) => event.stopPropagation()}>
+      <div class="schedule-editor-header"><div><div class="schedule-editor-kicker">{props.schedule ? 'Edit schedule' : 'New schedule'}</div><h2>{props.schedule?.name || 'Add schedule'}</h2></div><button type="button" onClick={props.onClose} aria-label="Close">✕</button></div>
       <label>Name<input value={name()} onInput={(event) => setName(event.currentTarget.value)} required maxlength={120}/></label>
       <label>Agent instructions<textarea value={prompt()} onInput={(event) => setPrompt(event.currentTarget.value)} rows={7} required/></label>
-      <label>Model<select aria-label="Model" value={modelId()} onChange={(event) => setModelId(event.currentTarget.value)} disabled={models.loading || busy()}>
+      <Show when={!props.schedule}><div class="schedule-editor-grid">
+        <label>Project<select aria-label="Project" value={projectId()} onChange={(event) => {
+          const id = event.currentTarget.value;
+          setProjectId(id);
+          setDirectoryId(props.projects?.find((project) => project.id === id)?.directories[0]?.id || '');
+        }} disabled={busy()}><option value="">No Project</option><For each={props.projects || []}>{(project) => <option value={project.id}>{project.name}</option>}</For></select></label>
+        <Show when={selectedProject()?.directories.length}><label>Starting directory<select aria-label="Starting directory" value={directoryId()} onChange={(event) => setDirectoryId(event.currentTarget.value)} disabled={busy()} required>
+          <For each={selectedProject()?.directories || []}>{(directory) => <option value={directory.id} selected={directoryId() === directory.id}>{directory.name}</option>}</For>
+        </select></label></Show>
+      </div></Show>
+      <label>Model<select aria-label="Model" value={modelId()} onChange={(event) => selectModel(event.currentTarget.value)} disabled={models.loading || busy()}>
         <option value="" selected={!modelId()}>Server default</option>
         <Show when={modelId() && !(models() || []).some((model) => model.value === modelId())}>
           <option value={modelId()} selected>{modelId()} (saved)</option>
@@ -97,6 +137,16 @@ export function ScheduleEditor(props: {
       </select><span class="schedule-field-help">Used for future runs, including Run now.</span></label>
       <Show when={modelError()}><div class="schedule-editor-error">{modelError()}</div></Show>
       <div class="schedule-editor-grid">
+        <label>Thinking level<select aria-label="Thinking level" value={thinkingLevel()} onChange={(event) => setThinkingLevel(event.currentTarget.value as ThinkingLevel | '')} disabled={models.loading || busy()}>
+          <option value="" selected={!thinkingLevel()}>Server default</option>
+          <Show when={unsupportedThinking()}><option value={thinkingLevel()} selected disabled>{thinkingLevel()} (unsupported)</option></Show>
+          <For each={thinkingOptions()}>{(option) => <option value={option.value} selected={thinkingLevel() === option.value}>{option.label}</option>}</For>
+        </select><span class="schedule-field-help">{unsupportedThinking() ? 'Choose a supported thinking level or use the server default.' : 'Thinking effort for each scheduled run.'}</span></label>
+        <label>Permissions<select aria-label="Permissions" value={permissionMode()} onChange={(event) => setPermissionMode(event.currentTarget.value as PermissionMode)} disabled={busy()}>
+          <For each={PERMISSION_MODE_OPTIONS}>{(option) => <option value={option.value} selected={permissionMode() === option.value}>{option.label}</option>}</For>
+        </select><span class="schedule-field-help">{PERMISSION_MODE_OPTIONS.find((option) => option.value === permissionMode())?.description}</span></label>
+      </div>
+      <div class="schedule-editor-grid">
         <label>Type<select value={kind()} onChange={(event) => setKind(event.currentTarget.value as 'once' | 'cron')}><option value="once">One time</option><option value="cron">Recurring</option></select></label>
         <label>Timezone<input value={timezone()} onInput={(event) => setTimezone(event.currentTarget.value)} placeholder="Europe/London" required/></label>
       </div>
@@ -104,7 +154,7 @@ export function ScheduleEditor(props: {
         <label>Run at<input type="datetime-local" value={datetimeValue()} onInput={(event) => setRunAt(event.currentTarget.value)} required/></label>
       </Show>
       <Show when={error()}><div class="schedule-editor-error">{error()}</div></Show>
-      <div class="schedule-editor-actions"><button type="button" onClick={props.onClose}>Cancel</button><button class="primary" type="submit" disabled={busy() || !name().trim() || !prompt().trim()}>{busy() ? 'Saving…' : 'Save changes'}</button></div>
+      <div class="schedule-editor-actions"><button type="button" onClick={props.onClose}>Cancel</button><button class="primary" type="submit" disabled={busy() || models.loading || !!unsupportedThinking() || !name().trim() || !prompt().trim()}>{busy() ? 'Saving…' : props.schedule ? 'Save changes' : 'Add schedule'}</button></div>
     </form>
   </div>;
 }
@@ -120,7 +170,7 @@ export default function SchedulesScreen(props: {
   const [query, setQuery] = createSignal('');
   const [busyId, setBusyId] = createSignal('');
   const [message, setMessage] = createSignal<{ type: 'error' | 'success'; text: string } | null>(null);
-  const [editing, setEditing] = createSignal<Schedule | null>(null);
+  const [editing, setEditing] = createSignal<Schedule | 'new' | null>(null);
 
   const visible = createMemo(() => {
     const needle = query().trim().toLowerCase();
@@ -170,8 +220,8 @@ export default function SchedulesScreen(props: {
 
   return <div class="schedules-screen">
     <header class="schedules-header">
-      <div class="schedules-heading"><span class="schedules-heading-icon"><ScheduleIcon/></span><div><div class="schedules-eyebrow">Automation</div><h1>Schedules</h1><p>Agent tasks created from your chats. New schedules are created by asking the AI.</p></div></div>
-      <button class="schedules-close" onClick={props.onClose} aria-label="Close schedules">✕</button>
+      <div class="schedules-heading"><span class="schedules-heading-icon"><ScheduleIcon/></span><div><div class="schedules-eyebrow">Automation</div><h1>Schedules</h1><p>Create agent tasks here or ask the AI to schedule them from a chat.</p></div></div>
+      <div class="schedules-header-actions"><button class="schedules-add" onClick={() => setEditing('new')}>Add schedule</button><button class="schedules-close" onClick={props.onClose} aria-label="Close schedules">✕</button></div>
     </header>
 
     <main class="schedules-main">
@@ -191,7 +241,7 @@ export default function SchedulesScreen(props: {
       <Show when={message()} keyed>{(notice) => <div class={`schedules-notice ${notice.type}`}>{notice.text}<button onClick={() => setMessage(null)} aria-label="Dismiss">✕</button></div>}</Show>
 
       <Show when={!schedules.loading} fallback={<div class="schedules-state"><span class="schedules-spinner"/>Loading schedules…</div>}>
-        <Show when={visible().length} fallback={<div class="schedules-empty"><span class="schedules-empty-icon"><ScheduleIcon/></span><h2>No schedules here</h2><p>{(schedules() || []).length ? 'Try changing the filters.' : 'Ask the AI in any chat to schedule a task, and it will appear here automatically.'}</p></div>}>
+        <Show when={visible().length} fallback={<div class="schedules-empty"><span class="schedules-empty-icon"><ScheduleIcon/></span><h2>No schedules here</h2><p>{(schedules() || []).length ? 'Try changing the filters.' : 'Add a schedule here or ask the AI in any chat to schedule a task.'}</p></div>}>
           <div class="schedules-list">
             <For each={visible()}>{(schedule) => {
               const directory = () => directoryLabel(schedule, projects() || []);
@@ -222,6 +272,6 @@ export default function SchedulesScreen(props: {
       </Show>
     </main>
 
-    <Show when={editing()} keyed>{(schedule) => <ScheduleEditor schedule={schedule} onClose={() => setEditing(null)} onSaved={async () => { await refreshSchedules(); setMessage({ type: 'success', text: `Updated “${schedule.name}”.` }); }}/>}</Show>
+    <Show when={editing()} keyed>{(schedule) => <ScheduleEditor schedule={schedule === 'new' ? undefined : schedule} projects={projects() || []} onClose={() => setEditing(null)} onSaved={async (saved) => { await refreshSchedules(); setMessage({ type: 'success', text: `${schedule === 'new' ? 'Created' : 'Updated'} “${saved.name}”.` }); }}/>}</Show>
   </div>;
 }
