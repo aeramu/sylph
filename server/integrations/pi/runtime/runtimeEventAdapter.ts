@@ -2,6 +2,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { SessionHistoryHandle } from "../../../features/sessions/lifecycle/sessionHistoryPort.ts";
 import { broadcast } from "../../../platform/events/sseHub.ts";
 import { getContextInfo } from "./contextUsage.ts";
+import { syncSessionModelMetadata } from "./modelMetadata.ts";
 import { consumePendingUserMessage } from "./pendingUserMessages.ts";
 import type { SessionRuntimeEvents } from "./sessionRuntimeTypes.ts";
 
@@ -39,6 +40,15 @@ export function subscribeRuntimeEvents(
 ) {
   runtime.session.subscribe((event: AgentSessionEvent) => {
     const sessionId = sessionManager.getSessionId();
+    // agent_end listeners run before Pi becomes idle. Do not await settlement
+    // inside this listener: it would deadlock the run being settled.
+    if ((event.type === "agent_end" || event.type === "compaction_end") && runtime.session.waitForIdle) {
+      void runtime.session.waitForIdle().then(() => {
+        if (syncSessionModelMetadata(runtime.session)) {
+          broadcast({ type: "model_metadata_updated", sessionId, eventSeq: events.nextSequence(sessionId), context: getContextInfo(runtime.session) });
+        }
+      }).catch((error: unknown) => console.warn("[models] Session metadata sync failed:", error));
+    }
     const projected = projectRuntimeEvent(event, runtime.session);
     const payload: Record<string, unknown> = {
       sessionId,

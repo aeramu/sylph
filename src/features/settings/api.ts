@@ -37,6 +37,7 @@ export async function listResources(kind: 'skills' | 'extensions'): Promise<Reso
   try { return (await api<{ resources?: ResourceInfo[] }>(`/api/resources/${kind}`)).resources || []; } catch { return []; }
 }
 export const getSettings = () => api<AppSettings>('/api/settings');
+export const refreshModels = () => api<{ ok: boolean; aborted: boolean; errors: Array<{ provider: string; message: string }> }>('/api/auth/models/refresh', { method: 'POST' });
 export const getModels = () => api<ModelsResponse>('/api/models');
 export async function getProviders(): Promise<ProviderInfo[]> { try { return (await api<{ providers?: ProviderInfo[] }>('/api/auth/providers')).providers || []; } catch { return []; } }
 export async function getProviderModels(provider: string): Promise<ProviderModelInfo[]> {

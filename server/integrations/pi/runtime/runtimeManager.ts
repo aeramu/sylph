@@ -18,10 +18,20 @@ import {
   deliverBackgroundJobsToRuntime, deliverPendingBackgroundJobsToRuntime,
 } from "./backgroundJobDelivery.ts";
 import { clearPendingUserMessages } from "./pendingUserMessages.ts";
+import { syncSessionModelMetadata } from "./modelMetadata.ts";
+import { getContextInfo } from "./contextUsage.ts";
+import { broadcast } from "../../../platform/events/sseHub.ts";
 
 const runtimeRegistry = new RuntimeRegistry<any>();
 const sessionEventSequences = new Map<string, number>();
 const runtimeEvents = { nextSequence: (sessionId: string) => { const next = getSessionEventSequence(sessionId) + 1; sessionEventSequences.set(sessionId, next); return next; } };
+
+export function refreshActiveModelMetadata() {
+  for (const [sessionId, runtime] of runtimeRegistry.active()) {
+    if (!syncSessionModelMetadata(runtime.session)) continue;
+    broadcast({ type: "model_metadata_updated", sessionId, eventSeq: runtimeEvents.nextSequence(sessionId), context: getContextInfo(runtime.session) });
+  }
+}
 
 export function touchRuntime(sessionId: string) {
   runtimeRegistry.touch(sessionId);

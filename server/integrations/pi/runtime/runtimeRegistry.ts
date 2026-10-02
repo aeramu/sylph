@@ -28,6 +28,10 @@ export class RuntimeRegistry<T extends DisposableRuntime> {
     return entry.promise.catch(() => undefined);
   }
 
+  active(): Array<[string, T]> {
+    return [...this.entries].flatMap(([id, entry]) => entry.runtime ? [[id, entry.runtime] as [string, T]] : []);
+  }
+
   touch(sessionId: string): void {
     const entry = this.entries.get(sessionId);
     if (entry) entry.lastUsed = this.now();

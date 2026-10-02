@@ -301,6 +301,14 @@ describe('ResourceList', () => {
 });
 
 describe('ProvidersSettings', () => {
+  it('refreshes models and shows refresh status', async () => {
+    let refreshes = 0;
+    mount(() => <ProvidersSettings providers={[]} loading={false} busy={false} statusText={() => ''} onSelect={() => {}} onCreate={() => {}} onRefresh={() => { refreshes++; }} message="Models refreshed." />);
+    await userEvent.click(page.getByRole('button', { name: 'Refresh models' }));
+    expect(refreshes).toBe(1);
+    await expect.element(page.getByRole('status')).toHaveTextContent('Models refreshed.');
+  });
+
   it('searches and filters providers without hiding configured status', async () => {
     mount(() => (
       <ProvidersSettings
@@ -313,6 +321,7 @@ describe('ProvidersSettings', () => {
         statusText={(provider) => provider.configured ? 'OAuth stored' : 'Not configured'}
         onSelect={() => {}}
         onCreate={() => {}}
+        onRefresh={() => {}}
       />
     ));
 

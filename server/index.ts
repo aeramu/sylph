@@ -2,6 +2,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { createApp } from "./app.ts";
 import { HOST, PORT } from "./config.ts";
+import { startModelRefreshTimer } from "./integrations/pi/modelRefresh.ts";
 import { startEvictionTimer } from "./integrations/pi/runtime/runtimeManager.ts";
 import { startAgentBrowserDashboard } from "./integrations/agent-browser/dashboard.ts";
 import { createAgentBrowserDashboardProxy } from "./integrations/agent-browser/dashboardProxy.ts";
@@ -16,6 +17,7 @@ const dashboardProxy = createAgentBrowserDashboardProxy();
 const app = createApp({ dashboardMiddleware: dashboardProxy.middleware, distDir });
 
 startEvictionTimer();
+startModelRefreshTimer();
 startSchedulerTimer();
 startBackgroundJobService(wakeRuntimeForBackgroundJob);
 void startAgentBrowserDashboard().then((status) => {

@@ -53,6 +53,8 @@ export default function ProvidersSettings(props: {
   statusText: (provider: ProviderInfo) => string;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  onRefresh: () => void;
+  message?: string | null;
 }) {
   const [query, setQuery] = createSignal('');
   const [filter, setFilter] = createSignal<ProviderFilter>('all');
@@ -76,11 +78,13 @@ export default function ProvidersSettings(props: {
             <div class="settings-provider-count">{configuredCount()} configured · {props.providers.length} available</div>
           </Show>
         </div>
+        <button class="settings-provider-button" type="button" disabled={props.busy} onClick={props.onRefresh}>Refresh models</button>
         <button class="settings-provider-button primary settings-provider-add" type="button" disabled={props.busy} onClick={props.onCreate}>
           <span aria-hidden="true">＋</span> Custom provider
         </button>
       </div>
 
+      <Show when={props.message}><p role="status" class="settings-description">{props.message}</p></Show>
       <Show when={!props.loading} fallback={<div class="settings-modal-empty">Loading providers...</div>}>
         <div class="settings-provider-toolbar">
           <label class="settings-provider-search">

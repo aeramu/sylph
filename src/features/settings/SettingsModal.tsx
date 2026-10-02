@@ -8,7 +8,7 @@ import {
   createProvider as createProviderRequest, getExtension, getModels, getProviders,
   getSettings, getSkill, installExtension as installExtensionRequest, listResources,
   logoutProvider as logoutProviderRequest, uninstallExtension as uninstallExtensionRequest,
-  updateSettings,
+  updateSettings, refreshModels,
   type ModelsResponse, type OAuthFlowInfo, type ProviderInfo,
 } from './api';
 import SettingsNavigation, { type SettingsSection } from './components/SettingsNavigation';
@@ -125,7 +125,7 @@ export default function SettingsModal(props: {
   const [confirmingExtensionRemoval, setConfirmingExtensionRemoval] = createSignal(false);
 
   const [appSettings] = createResource(getSettings);
-  const [models] = createResource(fetchModels);
+  const [models, { refetch: refetchModels }] = createResource(fetchModels);
   const [providers, { refetch: refetchProviders }] = createResource(getProviders);
   const [skills] = createResource(() => listResources('skills'));
   const [extensions, { refetch: refetchExtensions }] = createResource(() => listResources('extensions'));
@@ -269,6 +269,22 @@ export default function SettingsModal(props: {
       setSelectedProvider(created);
       setProviderMessage('Provider created in Pi models.json.');
       await refetchProviders();
+    } catch (err) {
+      setProviderMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProviderBusy(false);
+    }
+  };
+
+  const refreshModelCatalog = async () => {
+    setProviderBusy(true);
+    setProviderMessage(null);
+    try {
+      const result = await refreshModels();
+      await Promise.all([refetchProviders(), refetchModels()]);
+      setProviderMessage(result.ok
+        ? 'Models refreshed. Local overrides preserved; active turns update when finished.'
+        : `Refresh incomplete; cached models remain available. ${result.aborted ? 'Refresh timed out. ' : ''}${result.errors.map((error) => `${error.provider}: ${error.message}`).join('; ')}`);
     } catch (err) {
       setProviderMessage(err instanceof Error ? err.message : String(err));
     } finally {
@@ -526,6 +542,8 @@ export default function SettingsModal(props: {
                   busy={providerOperationBusy()}
                   statusText={statusText}
                   onSelect={setSelectedProvider}
+                  onRefresh={() => { void refreshModelCatalog(); }}
+                  message={providerMessage()}
                   onCreate={() => { setCreatingProvider(true); setProviderMessage(null); }}
                 />
               </Show>

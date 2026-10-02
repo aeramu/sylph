@@ -1,3 +1,4 @@
+export { refreshModelCatalog } from "../../integrations/pi/modelRefresh.ts";
 import { readModelsJson, writeModelsJson } from "../../integrations/pi/modelsConfig.ts";
 import { getIntrospectionRuntime } from "../../integrations/pi/runtime/runtimeManager.ts";
 import { badRequest, conflict } from "../../platform/http/errors.ts";
