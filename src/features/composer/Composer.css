@@ -1092,3 +1092,7 @@
 .context-details-rows .context-row-tokens {
   color: var(--text-primary);
 }
+
+.attachment-chip-size { color: var(--text-secondary); font-size: 0.68rem; white-space: nowrap; }
+.attachment-status { padding: 0.3rem 0.2rem; font-size: 0.8rem; color: var(--text-secondary); }
+.attachment-status.error { color: #fca5a5; }

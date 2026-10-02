@@ -64,9 +64,11 @@ describe("chat prompt admission", () => {
 
     await expect(admitPrompt(session, "change course", {
       clientMessageId: "client-2", displayText: "Change course",
+      files: [{ id: 'pdf-2', name: 'report.pdf', mimeType: 'application/pdf', size: 12 }],
     })).resolves.toBe(true);
     expect(consumePendingUserMessage(session)).toEqual(expect.objectContaining({
       clientMessageId: "client-2", displayText: "Change course", steered: true,
+      files: [expect.objectContaining({ name: 'report.pdf' })],
     }));
   });
 

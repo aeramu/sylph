@@ -3,6 +3,8 @@ import {
   registerPendingUserMessage,
 } from "../../integrations/pi/runtime/pendingUserMessages.ts";
 
+import type { ChatFileAttachment } from '../../../shared/attachments.ts';
+
 const admissionTails = new WeakMap<object, Promise<void>>();
 
 /** Serialize the short prompt-admission phase without waiting for the agent run. */
@@ -24,6 +26,7 @@ export async function withSessionAdmission<T>(session: object, task: () => Promi
 
 export interface PromptAdmissionOptions {
   images?: unknown[];
+  files?: ChatFileAttachment[];
   clientMessageId?: string;
   displayText?: string;
 }
@@ -39,6 +42,7 @@ export async function admitPrompt(session: any, text: string, options: PromptAdm
     clientMessageId: options.clientMessageId,
     displayText: options.displayText,
     images: options.images,
+    files: options.files,
     steered,
   });
 

@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { formatAttachmentSize } from '../../../../shared/attachments';
 import type { Attachment } from '../../../types';
 
 export default function AttachmentList(props: { attachments: Attachment[]; onRemove: (id: string) => void }) {
@@ -8,7 +9,8 @@ export default function AttachmentList(props: { attachments: Attachment[]; onRem
         <img src={attachment.previewUrl} alt={attachment.name} class="attachment-thumb"/>
       </Show>
       <span class="attachment-chip-name" title={attachment.name}>{attachment.name}</span>
-      <button class="attachment-chip-remove" onClick={() => props.onRemove(attachment.id)} title="Remove"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <span class="attachment-chip-size">{formatAttachmentSize(attachment.size)}</span>
+      <button type="button" class="attachment-chip-remove" onClick={() => props.onRemove(attachment.id)} title="Remove" aria-label={`Remove ${attachment.name}`}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
   }</For></div></Show>;
 }

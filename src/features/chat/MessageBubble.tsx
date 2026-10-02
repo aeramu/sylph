@@ -1,5 +1,6 @@
 import { createEffect, For, Show } from 'solid-js';
 import type { ChatMessage } from '../../types';
+import { formatAttachmentSize } from '../../../shared/attachments';
 import { renderMarkdown } from '../../lib/markdown';
 import { highlightMarkdownCodeBlocks } from '../../lib/codeHighlight';
 import ThinkingSection from './ThinkingSection';
@@ -54,6 +55,20 @@ export default function MessageBubble(props: { msg: ChatMessage; sessionId?: str
             </For>
           </div>
         )}
+        <Show when={props.msg.files?.length}>
+          <div class="message-files">
+            <For each={props.msg.files}>{(file) => (
+              <a class="message-file" href={file.url?.match(/^\/api\/sessions\/[^/]+\/attachments\/[a-f0-9-]+$/) ? file.url : undefined} download={file.name} title={file.notice || file.name}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span class="message-file-details">
+                  <span class="message-file-name">{file.name}</span>
+                  <span class="message-file-meta">{formatAttachmentSize(file.size)}{file.mimeType === 'application/pdf' ? (file.delivery === 'native-pdf' ? ' · Native PDF' : file.delivery === 'text' ? ' · PDF text fallback' : ' · PDF') : ''}</span>
+                  <Show when={file.notice}><span class="message-file-notice">{file.notice}</span></Show>
+                </span>
+              </a>
+            )}</For>
+          </div>
+        </Show>
         <Show when={props.msg.role === 'assistant' && (props.msg.thinking || props.msg.isThinking)}>
           <ThinkingSection text={props.msg.thinking || ''} active={!!props.msg.isThinking} />
         </Show>

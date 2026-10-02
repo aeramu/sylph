@@ -1,3 +1,5 @@
+import type { ChatFileAttachment } from '../shared/attachments';
+
 export type BackgroundJobStatus = 'running' | 'completed' | 'failed' | 'killed';
 
 export interface BackgroundJobInfo {
@@ -42,6 +44,7 @@ export interface ChatMessage {
   thinking?: string;
   isThinking?: boolean;
   images?: { url: string; mimeType: string }[];
+  files?: ChatFileAttachment[];
   isStreaming?: boolean;
   errorMessage?: string;
   // User message delivered as steering input while the agent was mid-run.
@@ -55,7 +58,7 @@ export interface Attachment {
   name: string;
   mimeType: string;
   size: number;
-  // image
+  // Original image or file bytes
   data?: string;       // base64 (no data: prefix)
   previewUrl?: string; // data URL for <img>
   // text file

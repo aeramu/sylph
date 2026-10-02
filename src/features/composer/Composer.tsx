@@ -1,6 +1,5 @@
 import { createSignal, createEffect, createMemo, Show, on, onCleanup, onMount } from 'solid-js';
 import type { Attachment, CommandInfo, ContextInfo, FileMentionInfo, ModelOption, PermissionMode, ReviewCommentAttachment, ThinkingLevel, ThinkingLevelOption } from '../../types';
-import { ACCEPT_ATTR } from '../../lib/attachments';
 import CustomSelect, { type CustomSelectApi } from '../../shared/ui/CustomSelect';
 import ContextIndicator from './ContextIndicator';
 import { createMentionSearch, type ActiveMention } from '../../lib/mentionSearch';
@@ -55,7 +54,7 @@ export default function Composer(props: {
 }) {
   const [input, setInput] = createSignal(props.draftText);
   const {
-    attachments, isDragOver, addFiles, remove: removeAttachment, reset: resetAttachments, take: takeAttachments,
+    attachments, error: attachmentError, isReading: isReadingAttachments, isDragOver, addFiles, remove: removeAttachment, reset: resetAttachments, take: takeAttachments,
     handleFileInput, handlePaste, handleDrop, handleDragEnter, handleDragLeave,
   } = createAttachments();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
@@ -352,7 +351,7 @@ export default function Composer(props: {
       builtin.run(commandMatch[2]);
       return;
     }
-    if (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0) return;
+    if (isReadingAttachments() || (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0)) return;
     const text = input();
     const pending = takeAttachments();
     updateInput('');
@@ -439,11 +438,13 @@ export default function Composer(props: {
     }
   };
 
-  const isEmpty = () => !input().trim() && attachments().length === 0 && props.reviewComments.length === 0;
+  const isEmpty = () => isReadingAttachments() || (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0);
 
   return (
     <div class={`input-area relative ${isDragOver() ? 'drag-over' : ''}`} onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave}>
       <AttachmentList attachments={attachments()} onRemove={removeAttachment} />
+      <Show when={isReadingAttachments()}><div class="attachment-status" role="status">Reading attachments…</div></Show>
+      <Show when={attachmentError()}><div class="attachment-status error" role="alert">{attachmentError()}</div></Show>
       <ReviewCommentList comments={props.reviewComments} onRemove={props.onRemoveReviewComment} />
       <AutocompletePopup
         mentions={filteredMentions()}
@@ -496,11 +497,10 @@ export default function Composer(props: {
             ref={fileInputRef}
             type="file"
             multiple
-            accept={ACCEPT_ATTR}
             style="display: none;"
             onChange={handleFileInput}
           />
-          <button class="input-toolbar-btn" title="Add image or file" disabled={props.disabled} onClick={() => fileInputRef?.click()}>
+          <button class="input-toolbar-btn" title="Add images, PDFs, or files (10 MB each, 16 MB total)" aria-label="Add attachments" disabled={props.disabled} onClick={() => fileInputRef?.click()}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>

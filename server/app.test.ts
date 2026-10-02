@@ -18,7 +18,15 @@ vi.mock("./config.ts", async (importOriginal) => ({
   WORKTREES_DIR: path.join(storeRoot, "worktrees"),
 }));
 
+// The HTTP fixture has no Pi history: do not scan the developer's real sessions on project deletion.
+vi.mock('./integrations/pi/sessionHistoryAdapter.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./integrations/pi/sessionHistoryAdapter.ts')>();
+  return { ...actual, piSessionHistory: { ...actual.piSessionHistory, listAll: async () => [] } };
+});
+
 const { createApp } = await import("./app.ts");
+const { storeAttachment } = await import('./features/attachments/attachmentStore.ts');
+const { saveSessionBinding } = await import('./features/sessions/workspace/workspaceBindingRepository.ts');
 
 let server: Server;
 let baseUrl: string;
@@ -140,14 +148,35 @@ describe("HTTP application", () => {
     expect((await fetch(`${baseUrl}/api/schedules/${encodeURIComponent(schedule.id)}`, { method: "DELETE" })).status).toBe(200);
   });
 
-  it("rejects chat requests without a prompt before initializing a runtime", async () => {
+  it("rejects chat requests without a prompt or attachments before initializing a runtime", async () => {
     const response = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "prompt is required" });
+    expect(await response.json()).toEqual({ error: "prompt or attachments are required" });
+  });
+
+  it('downloads session attachments as original bytes without exposing other sessions or executable HTML', async () => {
+    const sessionId = 'attachment-test-session';
+    saveSessionBinding({ sessionId, workspaceKind: 'scratch', cwd: storeRoot });
+    const content = '<html><script>alert(1)</script></html>';
+    const stored = await storeAttachment(sessionId, { name: 'report.html', mimeType: 'text/html', size: Buffer.byteLength(content), data: Buffer.from(content).toString('base64') });
+    const response = await fetch(`${baseUrl}${stored.attachment.url}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('attachment;');
+    expect(response.headers.get('content-type')).toContain('application/octet-stream');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await response.text()).toBe(content);
+    expect((await fetch(`${baseUrl}/api/sessions/other/attachments/${stored.attachment.id}`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/api/sessions/${sessionId}/attachments/not-an-id`)).status).toBe(400);
+  });
+
+  it('rejects malformed uploaded files before initializing a chat runtime', async () => {
+    const response = await fetch(`${baseUrl}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: 'hello', files: [{ name: 'report.pdf', mimeType: 'application/pdf', size: 100, data: 'YWJj' }] }) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Attachment size does not match its data' });
   });
 
   it("returns 404 for unknown API routes instead of the SPA", async () => {

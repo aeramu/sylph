@@ -100,7 +100,8 @@ export function hasRenderableContent(m: ChatMessage): boolean {
     !!m.thinking?.trim() ||
     !!m.errorMessage?.trim() ||
     (m.tools?.length ?? 0) > 0 ||
-    (m.images?.length ?? 0) > 0
+    (m.images?.length ?? 0) > 0 ||
+    (m.files?.length ?? 0) > 0
   );
 }
 
@@ -123,6 +124,7 @@ export function mapAgentUserMessage(message: any): ChatMessage {
     role: 'user',
     content: typeof message.displayText === 'string' ? message.displayText : contentText(message.content),
     images: images.length ? images : undefined,
+    files: Array.isArray(message.files) && message.files.length ? message.files : undefined,
     ...(message.steered === true ? { steered: true } : {}),
   };
 }

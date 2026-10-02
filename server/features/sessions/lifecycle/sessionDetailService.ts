@@ -61,6 +61,7 @@ export async function getSessionDetail(sessionId: string) {
       ],
       clientMessageId: message.clientMessageId,
       steered: message.steered,
+      files: message.files,
     })),
     activeToolCallIds,
   };

@@ -596,6 +596,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
       role: 'user',
       content: submittedText,
       images: prepared.messageImages,
+      files: prepared.messageFiles,
     });
     setPinnedToBottom(true); // user just sent — follow the reply
 
@@ -630,6 +631,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
           thinkingLevel: submittedEffort,
           permissionMode: permissionMode(),
           images: prepared.images,
+          files: prepared.files,
           useWorktree: isNewSession && useWorktree(),
           baseBranches: isNewSession && useWorktree() ? selectedBaseBranches() : undefined,
           clientMessageId: optimisticId,

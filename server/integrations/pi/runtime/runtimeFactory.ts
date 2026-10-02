@@ -12,6 +12,7 @@ import { createAiPermissionReviewer } from "../../../features/permissions/aiPerm
 import { updateAllowedSkills } from "../../../features/permissions/sessionPermissionService.ts";
 import { createPermissionExtension } from "../extensions/permissionExtension.ts";
 import { createBackgroundJobTools } from "../extensions/backgroundJobsExtension.ts";
+import { createFileAttachmentsExtension } from "../extensions/fileAttachmentsExtension.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const askUserQuestionExtensionPath = path.join(__dirname, "../extensions/askUserQuestionExtension.ts");
@@ -44,10 +45,13 @@ export async function buildRuntime(sessionManager: any, cwd: string, options: Ru
           if (configuration.permission) updateAllowedSkills(configuration.permission, base.skills);
           return base;
         },
-        extensionFactories: configuration.permission ? [{
-          name: "sylph-permissions",
-          factory: createPermissionExtension(configuration.permission.policy, { ...configuration.permission, review: createAiPermissionReviewer(modelRuntime) }),
-        }] : [],
+        extensionFactories: [
+          { name: 'sylph-file-attachments', factory: createFileAttachmentsExtension(() => sessionManager.getSessionId()) },
+          ...(configuration.permission ? [{
+            name: "sylph-permissions",
+            factory: createPermissionExtension(configuration.permission.policy, { ...configuration.permission, review: createAiPermissionReviewer(modelRuntime) }),
+          }] : []),
+        ],
         agentsFilesOverride: (base) => ({
           agentsFiles: mergeProjectContextFiles(base.agentsFiles, options.project, (directoryPath) =>
             loadProjectContextFiles({ cwd: directoryPath, agentDir: getAgentDir() })),

@@ -118,6 +118,13 @@ describe('mapHistoryToMessages', () => {
     expect(messages[1]).toMatchObject({ id: 'client-1', role: 'user', content: 'Change direction', steered: true });
   });
 
+  it('restores file-only messages and queued attachment metadata from history and snapshots', () => {
+    const files = [{ id: 'file-1', name: 'report.pdf', mimeType: 'application/pdf', size: 12, url: '/api/sessions/s/attachments/file-1' }];
+    const raw = { role: 'user', clientMessageId: 'client-file', displayText: '', files, content: 'expanded PDF prompt' };
+    expect(mapHistoryToMessages([raw])[0]).toMatchObject({ content: '', files });
+    expect(mapSessionSnapshotMessages({ pendingUserMessages: [raw] })[0]).toMatchObject({ id: 'client-file', files });
+  });
+
   it('restores persisted steering metadata from history', () => {
     const [message] = mapHistoryToMessages([{
       role: 'user', clientMessageId: 'client-1', displayText: 'Visible prompt', steered: true,

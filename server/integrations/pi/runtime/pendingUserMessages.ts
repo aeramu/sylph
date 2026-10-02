@@ -1,7 +1,10 @@
+import type { ChatFileAttachment } from '../../../../shared/attachments.ts';
+
 export interface PendingUserMessage {
   clientMessageId?: string;
   displayText?: string;
   images?: unknown[];
+  files?: ChatFileAttachment[];
   steered: boolean;
 }
 
@@ -38,6 +41,7 @@ export function consumePendingUserMessage(session: object): PendingUserMessage |
     clientMessageId: token.clientMessageId,
     displayText: token.displayText,
     images: token.images,
+    files: token.files,
     steered: token.steered,
   };
 }
@@ -47,10 +51,11 @@ export function clearPendingUserMessages(session: object): void {
 }
 
 export function getPendingUserMessages(session: object): PendingUserMessage[] {
-  return (pendingBySession.get(session) ?? []).map(({ clientMessageId, displayText, images, steered }) => ({
+  return (pendingBySession.get(session) ?? []).map(({ clientMessageId, displayText, images, files, steered }) => ({
     clientMessageId,
     displayText,
     images,
+    files,
     steered,
   }));
 }

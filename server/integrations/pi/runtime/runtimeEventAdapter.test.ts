@@ -24,12 +24,14 @@ describe("runtime event projection", () => {
     const session = {};
     registerPendingUserMessage(session, {
       clientMessageId: "client-1", displayText: "Visible text", steered: true,
+      files: [{ id: 'pdf-1', name: 'report.pdf', mimeType: 'application/pdf', size: 12 }],
     });
     const event: any = { type: "message_start", message: { role: "user", content: "expanded text" } };
 
     expect(projectRuntimeEvent(event, session)).toBe(event);
     expect(event.message).toMatchObject({
       clientMessageId: "client-1", displayText: "Visible text", steered: true,
+      files: [expect.objectContaining({ name: 'report.pdf' })],
     });
   });
 

@@ -9,6 +9,9 @@ import { resolveMentionsInPrompt } from "../filesystem/mentionService.ts";
 import { badRequest } from "../../platform/http/errors.ts";
 import { DEFAULT_PERMISSION_MODE, isPermissionMode, type PermissionMode } from "../permissions/permissionTypes.ts";
 import { admitPrompt, withSessionAdmission } from "./chatAdmission.ts";
+import { prepareFileAttachments, validateFileUploads } from '../attachments/attachmentService.ts';
+import { removeStoredAttachments } from '../attachments/attachmentStore.ts';
+import type { FileAttachmentUpload } from '../../../shared/attachments.ts';
 
 export interface SendChatCommand {
   sessionId?: string;
@@ -21,6 +24,7 @@ export interface SendChatCommand {
   thinkingLevel?: unknown;
   permissionMode?: PermissionMode;
   images?: unknown[];
+  files?: FileAttachmentUpload[];
   useWorktree?: boolean;
   baseBranches?: Record<string, unknown>;
   baseBranch?: string;
@@ -43,17 +47,18 @@ export interface SendChatResult {
 
 function normalizeCommand(input: unknown): SendChatCommand {
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
-  if (typeof body.prompt !== "string" || !body.prompt) badRequest("prompt is required");
+  const files = validateFileUploads(body.files);
+  if (typeof body.prompt !== "string" || (!body.prompt.trim() && !files.length && !(Array.isArray(body.images) && body.images.length))) badRequest("prompt or attachments are required");
   if (body.permissionMode !== undefined && !isPermissionMode(body.permissionMode)) {
     badRequest("permissionMode must be read-only, safe, ai, or relaxed");
   }
-  return body as unknown as SendChatCommand;
+  return { ...body, files } as unknown as SendChatCommand;
 }
 
 export async function sendChat(input: unknown): Promise<SendChatResult> {
   const command = normalizeCommand(input);
   const {
-    sessionId, prompt, mentionText, projectId, directoryId, standalonePath, modelId, thinkingLevel, permissionMode, images,
+    sessionId, prompt, mentionText, projectId, directoryId, standalonePath, modelId, thinkingLevel, permissionMode, images, files,
     useWorktree, baseBranches, baseBranch, clientMessageId, displayText,
   } = command;
   let newWorktreeSessionId: string | undefined;
@@ -141,13 +146,19 @@ export async function sendChat(input: unknown): Promise<SendChatResult> {
           : undefined;
       const mentionSource = typeof mentionText === "string" ? mentionText : prompt;
       const promptText = await resolveMentionsInPrompt(mentionProject, prompt, mentionSource);
-      const promptOptions = Array.isArray(images) && images.length > 0 ? { images } : undefined;
-      const steered = await admitPrompt(runtime.session, promptText, {
-        images: promptOptions?.images,
-        clientMessageId: typeof clientMessageId === "string" ? clientMessageId : undefined,
-        displayText: typeof displayText === "string" ? displayText : undefined,
-      });
-      return { steered, binding, resolvedProject };
+      const prepared = await prepareFileAttachments(resolvedSessionId, files ?? [], runtime.session.model);
+      try {
+        const steered = await admitPrompt(runtime.session, [promptText, prepared.promptText].filter(Boolean).join('\n\n'), {
+          images: Array.isArray(images) && images.length > 0 ? images : undefined,
+          files: prepared.attachments.length ? prepared.attachments : undefined,
+          clientMessageId: typeof clientMessageId === "string" ? clientMessageId : undefined,
+          displayText: typeof displayText === "string" ? displayText : undefined,
+        });
+        return { steered, binding, resolvedProject };
+      } catch (error) {
+        await removeStoredAttachments(resolvedSessionId, prepared.attachments);
+        throw error;
+      }
     });
 
     return {

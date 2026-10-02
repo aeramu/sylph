@@ -1,4 +1,5 @@
 import express from "express";
+import { registerAttachmentRoutes } from '../../features/attachments/attachmentRoutes.ts';
 import { registerArtifactRoutes } from "../../features/artifacts/artifactRoutes.ts";
 import { registerAuthRoutes } from "../../features/auth/authRoutes.ts";
 import { registerChatRoutes } from "../../features/chat/chatRoutes.ts";
@@ -25,6 +26,7 @@ export function createApiRouter(): express.Router {
   registerProjectRoutes(router);
   registerFilesystemRoutes(router);
   registerArtifactRoutes(router);
+  registerAttachmentRoutes(router);
   registerBackgroundJobRoutes(router);
   registerSessionRoutes(router);
   registerSessionWorkspaceRoutes(router);

@@ -17,6 +17,7 @@ export function projectRuntimeEvent(event: any, session: object): Record<string,
       if (pending.clientMessageId) event.message.clientMessageId = pending.clientMessageId;
       if (pending.displayText !== undefined) event.message.displayText = pending.displayText;
       if (pending.steered) event.message.steered = true;
+      if (pending.files?.length) event.message.files = pending.files;
     }
   }
 

@@ -320,3 +320,30 @@
   max-width: 100%;
   border-radius: 8px;
 }
+
+.message-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.message-file {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  max-width: min(100%, 440px);
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.message-file[href]:hover { border-color: var(--accent); }
+.message-file > svg { flex-shrink: 0; color: var(--text-secondary); }
+.message-file-details { display: flex; flex-direction: column; min-width: 0; gap: 0.2rem; }
+.message-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.message-file-meta { color: var(--text-secondary); font-size: 0.72rem; }
+.message-file-notice { color: #d5b976; font-size: 0.72rem; overflow-wrap: anywhere; }

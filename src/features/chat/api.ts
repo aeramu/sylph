@@ -1,4 +1,5 @@
 import { api } from '../../lib/api';
+import type { FileAttachmentUpload } from '../../../shared/attachments';
 import type { BackgroundJobInfo, ContextInfo, ThinkingLevel, PermissionMode, ProjectInfo } from '../../types';
 
 export interface GitBranchOption { name: string; current: boolean; remote: boolean }
@@ -52,6 +53,7 @@ export interface SendChatInput {
   thinkingLevel: string;
   permissionMode?: PermissionMode;
   images?: unknown[];
+  files?: FileAttachmentUpload[];
   useWorktree: boolean;
   baseBranches?: Record<string, string>;
   clientMessageId: string;

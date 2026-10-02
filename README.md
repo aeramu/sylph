@@ -33,6 +33,15 @@ Sylph embeds a native permission gate for its runtimes. Each chat has a composer
 
 Long-running shell commands can use Sylph's native `bg_run`, `bg_status`, `bg_logs`, and `bg_kill` tools. Jobs are session-scoped, pass through the same command permission policy, inherit the session scratch environment, and persist metadata plus bounded model-visible logs under `~/.sylph/background-jobs`. A detached worker keeps the command alive when its Pi runtime is evicted or the Sylph server restarts, records terminal state atomically, and wakes the owning session with a durable completion message. Running jobs must be stopped before deleting their session or removing managed worktrees.
 
+## Chat attachments
+
+Use the composer’s **+** button, drag files into chat, or paste files/images. PDFs and arbitrary files appear as attachment chips; sent file chips can download the originals, and survive session reloads and steering queues. Limits are **10 MB per file**, **16 MB total**, and **20 attachments per message**; unreadable/oversized files show an error instead of being silently skipped.
+
+- Images retain the existing native image-input behavior.
+- PDFs are sent as native document inputs for vision-capable Claude on the Anthropic Messages API, Gemini on Google/Vertex APIs, and OpenAI models on the Responses API. This sends the original PDF bytes, allowing the provider to process page visuals as well as text. Arbitrary OpenAI-compatible endpoints and the Codex subscription adapter are not assumed to support PDF inputs.
+- Unsupported models receive an explicitly labeled PDF text fallback (up to 100 pages / 100,000 characters). Scanned PDFs need native PDF support or OCR; encrypted/malformed PDFs may not yield text. A text fallback is retained in history for model switching or missing originals. Native PDF inputs increase provider token usage and remain subject to provider page/context limits.
+- UTF-8 text/code files up to 512 KB are included as text. Other files are not automatically interpreted by the model: their original bytes are saved in the session’s private scratch `attachments/` directory, and their paths are included for tool-based inspection. Originals are removed with session scratch data when the session is deleted; manually cleaning scratch will also remove downloads/native PDF references.
+
 ## Scripts
 
 - `npm run dev` — dev mode (Vite + `tsx server/index.ts`)
