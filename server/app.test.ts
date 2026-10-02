@@ -126,7 +126,6 @@ describe("HTTP application", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: "API reminder", prompt: "Prepare the reminder.", kind: "once", runAt, timezone: "UTC",
-        projectId: "caller-cannot-choose-this",
       }),
     });
     expect(create.status).toBe(201);
