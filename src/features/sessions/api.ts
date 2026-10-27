@@ -6,7 +6,6 @@ export interface SessionInfo {
   name?: string;
   modified: string;
   created?: string;
-  messageCount: number;
   firstMessage: string;
   status?: SessionStatus;
   projectId?: string;
@@ -22,12 +21,12 @@ export interface SessionInfo {
   worktreeMissing?: boolean;
 }
 
-export async function listSessions(): Promise<SessionInfo[]> {
-  const data = await api<{ sessions?: SessionInfo[] }>(`/api/sessions?t=${Date.now()}`, {
+export async function listSessions(): Promise<{ sessions: SessionInfo[]; indexing: boolean }> {
+  const data = await api<{ sessions?: SessionInfo[]; indexing?: boolean }>(`/api/sessions?t=${Date.now()}`, {
     cache: 'no-store',
     headers: { 'Cache-Control': 'no-cache' },
   });
-  return data.sessions || [];
+  return { sessions: data.sessions || [], indexing: data.indexing === true };
 }
 
 export function deleteSession(id: string): Promise<{ success: boolean; branchesKept?: string[] }> {

@@ -1,6 +1,7 @@
 import path from "path";
 import { SESSION_BINDINGS_FILE } from "../../../config.ts";
 import { JsonFileStore } from "../../../platform/filesystem/jsonFileStore.ts";
+import { getSessionSummaryRepository } from "../lifecycle/sessionSummaryRepository.ts";
 import { normalizePermissionMode } from "../../permissions/permissionTypes.ts";
 import type { SessionBinding } from "./workspaceTypes.ts";
 
@@ -45,11 +46,13 @@ export function saveSessionBinding(binding: SessionBinding) {
   if (index >= 0) bindings[index] = binding;
   else bindings.push(binding);
   writeSessionBindings(bindings);
+  getSessionSummaryRepository().touch(binding.sessionId);
 }
 
 export function deleteSessionBinding(sessionId: unknown) {
   if (typeof sessionId !== "string") return;
   writeSessionBindings(getSessionBindings().filter((binding) => binding.sessionId !== sessionId));
+  getSessionSummaryRepository().remove(sessionId);
 }
 
 export function sessionProjectPath(projectPath: string, binding: SessionBinding | undefined) {

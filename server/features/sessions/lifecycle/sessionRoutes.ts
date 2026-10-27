@@ -1,8 +1,9 @@
 import express from "express";
 import { asyncRoute } from "../../../platform/http/routeError.ts";
-import { abortSession, acknowledgeSessionArtifact, getSessionDetail, respondToSessionUi } from "./sessionDetailService.ts";
+import { abortSession, acknowledgeSessionArtifact, getSessionDetail, getSessionContextDetails, respondToSessionUi } from "./sessionDetailService.ts";
 import { deleteSession, moveSessionToProject, renameSession, setSessionModel, setSessionPermissionMode } from "./sessionMutationService.ts";
 import { listSessions } from "./sessionQueryService.ts";
+import { getSessionSummaryRepository } from "./sessionSummaryRepository.ts";
 
 export function registerSessionRoutes(router: express.Router): void {
   router.post("/api/sessions/:sessionId/artifact-response", (req, res) => {
@@ -18,8 +19,9 @@ export function registerSessionRoutes(router: express.Router): void {
   }));
   router.get("/api/sessions", asyncRoute(async (req, res) => {
     const projectId = typeof req.query.projectId === "string" ? req.query.projectId : undefined;
-    res.json({ sessions: await listSessions({ projectId, unprojected: req.query.scope === "unprojected" }) });
+    res.json({ sessions: await listSessions({ projectId, unprojected: req.query.scope === "unprojected" }), indexing: !getSessionSummaryRepository().read().initialized });
   }));
+  router.get("/api/sessions/:sessionId/context", asyncRoute(async (req, res) => res.json(await getSessionContextDetails(String(req.params.sessionId)))));
   router.get("/api/sessions/:sessionId", asyncRoute(async (req, res) => res.json(await getSessionDetail(String(req.params.sessionId)))));
   router.patch("/api/sessions/:sessionId/name", asyncRoute(async (req, res) => res.json(await renameSession(String(req.params.sessionId), req.body?.name))));
   router.patch("/api/sessions/:sessionId/project", asyncRoute(async (req, res) => res.json(await moveSessionToProject(String(req.params.sessionId), req.body?.projectId))));

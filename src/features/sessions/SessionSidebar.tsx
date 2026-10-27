@@ -165,16 +165,27 @@ export default function SessionSidebar(props: {
   document.addEventListener('mousedown', closeViewMenu);
   onCleanup(() => document.removeEventListener('mousedown', closeViewMenu));
 
+  const [indexing, setIndexing] = createSignal(false);
   const fetchSessionList = async () => {
-    const list = await listSessions();
+    const result = await listSessions();
+    setIndexing(result.indexing);
+    const list = result.sessions;
     for (const session of list) if (session.status) setSessionStatus(session.id, session.status);
     return list;
   };
   const [sessions, { refetch: refetchSessions }] = createResource(fetchSessionList);
 
-  createEffect(() => {
-    void props.refreshTrigger;
-    void refetchSessions();
+  createEffect(on(() => props.refreshTrigger, () => void refetchSessions(), { defer: true }));
+
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const handleListUpdated = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => void refetchSessions(), 100);
+  };
+  window.addEventListener('sylph:session-list-updated', handleListUpdated);
+  onCleanup(() => {
+    clearTimeout(refreshTimer);
+    window.removeEventListener('sylph:session-list-updated', handleListUpdated);
   });
 
   const mergedSessions = createMemo(() => {
@@ -196,7 +207,6 @@ export default function SessionSidebar(props: {
         name: draft.firstMessage || 'New Chat',
         firstMessage: draft.firstMessage,
         modified: draft.createdAt,
-        messageCount: 1,
         branch: draft.branch,
         directoryNames: project?.directories.map((entry) => entry.name),
         worktree: draft.worktree,
@@ -556,7 +566,8 @@ export default function SessionSidebar(props: {
               </div>
             )}
           </For>
-          <Show when={!sessions.loading && mergedSessions().length === 0}><div class="sidebar-empty">No chats yet.</div></Show>
+          <Show when={indexing()}><div class="sidebar-empty" role="status">Importing existing chats…</div></Show>
+          <Show when={!indexing() && !sessions.loading && mergedSessions().length === 0}><div class="sidebar-empty">No chats yet.</div></Show>
         </div>
       </section>
 

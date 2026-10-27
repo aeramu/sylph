@@ -2,8 +2,8 @@ import type { ChatMessage, ToolCall } from '../types';
 import { hasRenderableContent } from './messages';
 
 export type WorkItem =
-  | { kind: 'thought'; message: ChatMessage }
-  | { kind: 'tool'; tool: ToolCall };
+  | { id: string; kind: 'thought'; message: ChatMessage }
+  | { id: string; kind: 'tool'; tool: ToolCall };
 
 export type WorkTimelineRow =
   | { id: string; kind: 'message'; message: ChatMessage }
@@ -29,11 +29,13 @@ export function groupToolMessages(
     } else {
       const hasThought = !!message.thinking?.trim() || !!message.isThinking;
       const hasTools = !!message.tools?.length;
-      if (hasThought) appendWork(`${message.id}:thought`, [{ kind: 'thought', message }]);
+      if (hasThought) appendWork(`${message.id}:thought`, [{ id: `${message.id}:thought`, kind: 'thought', message }]);
       const body = { ...message, thinking: undefined, isThinking: false, tools: [],
         isStreaming: message.isStreaming && !hasThought && !hasTools };
       if (hasRenderableContent(body)) rows.push({ id: message.id, kind: 'message', message: body });
-      if (hasTools) appendWork(`${message.id}:tools`, message.tools!.map(tool => ({ kind: 'tool', tool })));
+      if (hasTools) appendWork(`${message.id}:tools`, message.tools!.map((tool, toolIndex) => ({
+        id: `${message.id}:tool:${tool.id ?? toolIndex}`, kind: 'tool', tool,
+      })));
     }
     if (endsTurn(index)) rows.push({ id: `${message.id}:turn`, kind: 'turn', index });
   });

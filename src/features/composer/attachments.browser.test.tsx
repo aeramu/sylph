@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -115,4 +115,39 @@ it('renders downloadable PDF/file chips and explicitly identifies native versus 
   await expect.element(link).toHaveTextContent('Native PDF');
   await expect.element(page.getByText('3 B · PDF text fallback')).toBeInTheDocument();
   await expect.element(page.getByText('This model uses extracted PDF text, not native PDF input.')).toBeInTheDocument();
+});
+
+it('keeps attachment drafts and pending reads scoped to their originating session', async () => {
+  const [key, setKey] = createSignal('attachment-alpha');
+  const state = createRoot(cleanup => { dispose = cleanup; return createAttachments(key); });
+  const reading = state.addFiles([new File(['alpha'], 'alpha.txt')]);
+  setKey('attachment-beta');
+  expect(state.attachments()).toEqual([]);
+  await state.addFiles([new File(['beta'], 'beta.txt')]);
+  await reading;
+  expect(state.attachments().map(file => file.name)).toEqual(['beta.txt']);
+  setKey('attachment-alpha');
+  expect(state.attachments().map(file => file.name)).toEqual(['alpha.txt']);
+  state.reset();
+  setKey('attachment-beta');
+  state.reset();
+});
+
+it('restores text and attachment chips when switching composer drafts', async () => {
+  const [key, setKey] = createSignal('composer-alpha');
+  const texts = new Map<string, string>([['composer-alpha', 'Alpha draft'], ['composer-beta', 'Beta draft']]);
+  let api!: ComposerApi;
+  mount(() => <Composer isConnected disabled={false} permissionMode="safe" onSelectPermissionMode={() => {}}
+    api={(value: ComposerApi) => { api = value; }} draftKey={key()} draftText={texts.get(key()) ?? ''}
+    onDraftChange={text => texts.set(key(), text)} onSubmit={() => {}} isProcessing={false}
+    onStop={() => {}} commands={[]} models={[]} selectedModel="" onSelectModel={() => {}}
+    selectedThinkingLevel="off" thinkingLevels={[]} onSelectThinkingLevel={() => {}}
+    reviewComments={[]} onRemoveReviewComment={() => {}} />);
+  await api.addFiles([new File(['alpha'], 'alpha-draft.txt')]);
+  setKey('composer-beta');
+  await expect.element(page.getByRole('textbox')).toHaveValue('Beta draft');
+  await expect.element(page.getByText('alpha-draft.txt', { exact: true })).not.toBeInTheDocument();
+  setKey('composer-alpha');
+  await expect.element(page.getByRole('textbox')).toHaveValue('Alpha draft');
+  await expect.element(page.getByText('alpha-draft.txt', { exact: true })).toBeInTheDocument();
 });

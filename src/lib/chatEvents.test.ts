@@ -66,7 +66,7 @@ describe('applyAgentEvent', () => {
     });
   });
 
-  it('hydrates and then updates the original live bg_run card without adding a completion row', () => {
+  it('updates the live bg_run card and renders completion before the resumed assistant', () => {
     const { messages } = run([
       assistantStart('m1'),
       { type: 'tool_execution_start', toolCallId: 'call-1', toolName: 'bg_run', args: { name: 'Build', command: 'npm run build' } },
@@ -81,9 +81,15 @@ describe('applyAgentEvent', () => {
           details: { jobs: [{ id: 'bg-1', name: 'Build', status: 'failed', exitCode: 2, error: 'Build failed' }] },
         },
       },
+      assistantStart('m2'),
     ]);
 
-    expect(messages).toHaveLength(1);
+    expect(messages).toHaveLength(3);
+    expect(messages[1]).toMatchObject({
+      role: 'background-job',
+      backgroundJobs: [{ id: 'bg-1', name: 'Build', status: 'failed', exitCode: 2 }],
+    });
+    expect(messages[2]).toMatchObject({ id: 'm2', role: 'assistant', isStreaming: true });
     expect(messages[0].tools?.[0]).toMatchObject({
       name: 'bg_run', status: 'success',
       backgroundJob: { id: 'bg-1', name: 'Build', status: 'failed', exitCode: 2, error: 'Build failed' },

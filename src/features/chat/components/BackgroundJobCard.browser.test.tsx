@@ -1,4 +1,6 @@
+import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
+import type { BackgroundJobInfo } from '../../../types';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BackgroundJobCard from './BackgroundJobCard';
@@ -31,6 +33,32 @@ function mockLogs(text = 'build passed') {
 }
 
 describe('BackgroundJobCard', () => {
+  it('keeps a single failed job collapsed with no log request', async () => {
+    const fetch = mockLogs('compiler error');
+    mount(() => <BackgroundJobCard sessionId="session-a" jobs={[
+      { id: 'bg-1', name: 'Build', status: 'failed', exitCode: 2, error: 'Build failed' },
+    ]} />);
+
+    await expect.element(page.getByRole('button', { name: 'View logs' })).toBeInTheDocument();
+    expect(document.querySelector('.background-job-details')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(page.getByRole('button', { name: 'View logs' }));
+    await expect.element(page.getByText('compiler error')).toBeInTheDocument();
+  });
+
+  it('does not auto-expand when a running job fails', async () => {
+    const fetch = mockLogs();
+    const [job, setJob] = createStore<BackgroundJobInfo>({ id: 'bg-1', name: 'Build', status: 'running' });
+    mount(() => <BackgroundJobCard sessionId="session-a" jobs={[job]} />);
+    await expect.element(page.getByText('Running', { exact: true })).toBeInTheDocument();
+
+    setJob({ status: 'failed', exitCode: 1, error: 'Build failed' });
+    await expect.element(page.getByText('Failed', { exact: true })).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'View logs' })).toBeInTheDocument();
+    expect(document.querySelector('.background-job-details')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('keeps successful output lazy and reveals logs on demand', async () => {
     const fetch = mockLogs();
     mount(() => <BackgroundJobCard sessionId="session-a" jobs={[{
@@ -52,14 +80,21 @@ describe('BackgroundJobCard', () => {
     );
   });
 
-  it('opens failures automatically and groups batched completions', async () => {
-    mockLogs('compiler error');
+  it('keeps failed groups and their details collapsed until requested', async () => {
+    const fetch = mockLogs('compiler error');
     mount(() => <BackgroundJobCard sessionId="session-a" jobs={[
       { id: 'bg-1', name: 'Build', status: 'failed', exitCode: 2, error: 'Build failed' },
       { id: 'bg-2', name: 'Lint', status: 'completed', exitCode: 0 },
     ]} />);
 
-    await expect.element(page.getByRole('button', { name: '2 background jobs finished' })).toHaveAttribute('aria-expanded', 'true');
+    const group = page.getByRole('button', { name: '2 background jobs finished' });
+    await expect.element(group).toHaveAttribute('aria-expanded', 'false');
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(group);
+    await expect.element(page.getByText('Build', { exact: true })).toBeInTheDocument();
+    expect(document.querySelector('.background-job-details')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(page.getByRole('button', { name: 'View logs' }).first());
     await expect.element(page.getByText('Build failed')).toBeInTheDocument();
     await expect.element(page.getByText('compiler error')).toBeInTheDocument();
     await expect.element(page.getByText('Lint', { exact: true })).toBeInTheDocument();

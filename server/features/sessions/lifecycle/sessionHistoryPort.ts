@@ -8,6 +8,8 @@ export interface SessionHistoryHandle {
   getSessionId(): string;
   getCwd?(): string;
   getSessionFile?(): string | undefined;
+  getHeader?(): { type: string; id: string; cwd?: string; timestamp?: string } | null;
+  getSessionName?(): string | undefined;
   getEntries(): any[];
   appendCustomEntry(type: string, data: unknown): unknown;
   buildSessionContext(): { messages: any[] };

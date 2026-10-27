@@ -105,17 +105,9 @@ function JobDetails(props: { job: BackgroundJobInfo; sessionId?: string }) {
 }
 
 function BackgroundJobItem(props: { job: BackgroundJobInfo; sessionId?: string; nested?: boolean }) {
-  const [expanded, setExpanded] = createSignal(props.job.status === 'failed');
+  const [expanded, setExpanded] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   let copyReset: ReturnType<typeof setTimeout> | undefined;
-  let wasFailed = props.job.status === 'failed';
-
-  createEffect(() => {
-    const failed = props.job.status === 'failed';
-    if (failed && !wasFailed) setExpanded(true);
-    wasFailed = failed;
-  });
-
   onCleanup(() => { if (copyReset) clearTimeout(copyReset); });
 
   const copyJobId = async () => {
@@ -160,7 +152,7 @@ function BackgroundJobItem(props: { job: BackgroundJobInfo; sessionId?: string; 
 }
 
 export default function BackgroundJobCard(props: { jobs: readonly BackgroundJobInfo[]; sessionId?: string; embedded?: boolean }) {
-  const [groupExpanded, setGroupExpanded] = createSignal(props.jobs.some((job) => job.status === 'failed'));
+  const [groupExpanded, setGroupExpanded] = createSignal(false);
   const grouped = () => props.jobs.length > 1;
   const groupStatus = (): BackgroundJobStatus => props.jobs.some((job) => job.status === 'failed')
     ? 'failed'

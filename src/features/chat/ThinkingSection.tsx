@@ -4,17 +4,16 @@ import { highlightMarkdownCodeBlocks } from '../../lib/codeHighlight';
 import DisclosureChevron from '../../shared/ui/DisclosureChevron';
 import './ThinkingSection.css';
 
-// Collapsible reasoning panel. Auto-expands while the model is actively
-// thinking, then collapses once the answer text begins streaming.
+// Active reasoning starts open and auto-collapses when done, unless the
+// reader explicitly chose its disclosure state.
 export default function ThinkingSection(p: { text: string; active: boolean }) {
   const [expanded, setExpanded] = createSignal(p.active);
   let wasActive = p.active;
+  let manuallyToggled = false;
   let contentRef: HTMLDivElement | undefined;
 
   createEffect(() => {
-    // Collapse automatically on the active -> done transition, but leave the
-    // user's manual toggle alone otherwise.
-    if (wasActive && !p.active) setExpanded(false);
+    if (wasActive && !p.active && !manuallyToggled) setExpanded(false);
     wasActive = p.active;
   });
 
@@ -33,7 +32,7 @@ export default function ThinkingSection(p: { text: string; active: boolean }) {
   });
   return (
     <div class={`thinking-block ${p.active ? 'active' : ''}`}>
-      <div class="thinking-summary" onClick={() => setExpanded(!expanded())}>
+      <div class="thinking-summary" onClick={() => { manuallyToggled = true; setExpanded(!expanded()); }}>
         <span class="thinking-summary-label">{p.active ? 'Thinking…' : 'Thought'}</span>
         <DisclosureChevron expanded={expanded()} class="thinking-chevron" />
       </div>

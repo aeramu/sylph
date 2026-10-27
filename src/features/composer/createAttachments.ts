@@ -1,9 +1,9 @@
-import { createSignal } from 'solid-js';
+import { createSignal, type Accessor } from 'solid-js';
 import type { Attachment } from '../../types';
 import { readFile } from '../../lib/attachments';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES } from '../../../shared/attachments';
 
-export function createAttachments() {
+function createAttachmentState() {
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
   const [error, setError] = createSignal('');
   const [isReading, setIsReading] = createSignal(false);
@@ -77,4 +77,33 @@ export function createAttachments() {
     if (!dragCounter) setIsDragOver(false);
   };
   return { attachments, error, isReading, isDragOver, addFiles, remove, reset, take, handleFileInput, handlePaste, handleDrop, handleDragEnter, handleDragLeave };
+}
+
+// Keep complete in-memory drafts across session switches and composer remounts.
+// Each state owns its read queue, so delayed file reads cannot leak into another draft.
+const drafts = new Map<string, ReturnType<typeof createAttachmentState>>();
+export function createAttachments(draftKey?: Accessor<string>) {
+  const standalone = draftKey ? undefined : createAttachmentState();
+  const state = () => {
+    if (standalone) return standalone;
+    const key = draftKey!();
+    let draft = drafts.get(key);
+    if (!draft) { draft = createAttachmentState(); drafts.set(key, draft); }
+    return draft;
+  };
+  return {
+    attachments: () => state().attachments(),
+    error: () => state().error(),
+    isReading: () => state().isReading(),
+    isDragOver: () => state().isDragOver(),
+    addFiles: (files: FileList | File[]) => state().addFiles(files),
+    remove: (id: string) => state().remove(id),
+    reset: () => state().reset(),
+    take: () => state().take(),
+    handleFileInput: (event: Event) => state().handleFileInput(event),
+    handlePaste: (event: ClipboardEvent) => state().handlePaste(event),
+    handleDrop: (event: DragEvent) => state().handleDrop(event),
+    handleDragEnter: (event: DragEvent) => state().handleDragEnter(event),
+    handleDragLeave: (event: DragEvent) => state().handleDragLeave(event),
+  };
 }

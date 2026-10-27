@@ -17,6 +17,9 @@ import { removeSessionWorktrees } from "../worktrees/worktreeService.ts";
 import {
   hasRunningBackgroundJobs, removeBackgroundJobsForSession,
 } from "../../backgroundJobs/backgroundJobService.ts";
+import { indexLoadedSession, recordSessionName } from "./sessionSummaryService.ts";
+import { getSessionSummaryRepository } from "./sessionSummaryRepository.ts";
+import { noteManagedSessionFile } from "../../../integrations/pi/sessionSummaryIndex.ts";
 import { findStoredSession } from "./sessionRepository.ts";
 
 async function resolveSessionBinding(sessionId: string): Promise<{ binding: SessionBinding; manager?: SessionManager }> {
@@ -63,14 +66,18 @@ export async function renameSession(
 
   await (dependencies.recover ?? recoverSessionBindingsFromPi)();
   const binding = getSessionBinding(sessionId);
-  const manager = await findStoredSession(sessionId, binding);
   const runtime = await (dependencies.getRuntime ?? getSettledRuntime)(sessionId);
+  const manager = runtime?.session?.sessionManager ?? await findStoredSession(sessionId, binding);
   if (!manager && !runtime?.session) notFound("Session not found");
 
   // Use the live session when present so its in-memory tree and SSE subscribers
   // see the metadata change. Detached histories can safely append it directly.
+  if (manager && !getSessionSummaryRepository().read().sessions[sessionId]) indexLoadedSession(manager);
   if (runtime?.session?.setSessionName) runtime.session.setSessionName(name);
   else manager!.appendSessionInfo(name);
+  recordSessionName(sessionId, name);
+  const file = manager?.getSessionFile?.();
+  if (file) await noteManagedSessionFile(sessionId, file);
   return { success: true as const, name };
 }
 

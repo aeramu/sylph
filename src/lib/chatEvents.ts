@@ -54,9 +54,9 @@ export function applyAgentEvent(
       }
     } else if (event.message.role === 'custom') {
       const jobs = backgroundJobsFromCustomMessage(event.message);
-      const unlinked = jobs.filter((job) => {
+      for (const job of jobs) {
         const ownsJob = (message: ChatMessage) => message.tools?.some((tool) => tool.name === 'bg_run' && tool.backgroundJob?.id === job.id) === true;
-        if (!messages.some(ownsJob)) return true;
+        if (!messages.some(ownsJob)) continue;
         setMessages(
           ownsJob,
           'tools',
@@ -64,9 +64,8 @@ export function applyAgentEvent(
           'backgroundJob',
           job,
         );
-        return false;
-      });
-      const custom = mapCustomMessage(event.message, jobs.length > 0 ? unlinked : undefined);
+      }
+      const custom = mapCustomMessage(event.message);
       if (custom && !messages.some((message) => message.id === custom.id)) setMessages(messages.length, custom);
     } else if (event.message.role === 'assistant') {
       // An assistant message can arrive already terminated with an error

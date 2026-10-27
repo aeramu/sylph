@@ -63,10 +63,10 @@ export function backgroundJobsFromCustomMessage(message: any): BackgroundJobInfo
 }
 
 /** Convert a displayable Pi custom message into a dedicated timeline row when supported. */
-export function mapCustomMessage(message: any, selectedJobs?: BackgroundJobInfo[]): ChatMessage | undefined {
+export function mapCustomMessage(message: any): ChatMessage | undefined {
   if (message?.role !== 'custom' || message.display === false) return undefined;
   if (message.customType === 'sylph.background-jobs') {
-    const jobs = selectedJobs ?? backgroundJobsFromCustomMessage(message);
+    const jobs = backgroundJobsFromCustomMessage(message);
     if (jobs.length === 0) return undefined;
     return {
       id: message.id || message.responseId || `background-jobs:${jobs.map((job) => job.id).join(':')}`,
@@ -215,17 +215,16 @@ export function mapHistoryToMessages(rawMessages: any[]): ChatMessage[] {
       currentAssistantMessage = null;
     } else if (m.role === 'custom') {
       const jobs = backgroundJobsFromCustomMessage(m);
-      const unlinked = jobs.filter((job) => {
+      for (const job of jobs) {
         for (let index = mapped.length - 1; index >= 0; index--) {
           const tool = mapped[index].tools?.find((candidate) => candidate.name === 'bg_run' && candidate.backgroundJob?.id === job.id);
           if (tool) {
             tool.backgroundJob = job;
-            return false;
+            break;
           }
         }
-        return true;
-      });
-      const custom = mapCustomMessage(m, jobs.length > 0 ? unlinked : undefined);
+      }
+      const custom = mapCustomMessage(m);
       if (custom) mapped.push(custom);
       currentAssistantMessage = null;
     } else if (m.role === 'assistant') {

@@ -46,4 +46,23 @@ describe('groupToolMessages', () => {
       { kind: 'work', items: [{ kind: 'thought' }, { kind: 'thought' }] },
     ]);
   });
+
+  it('gives work items stable, message-scoped IDs with a fallback for calls without IDs', () => {
+    const messages: ChatMessage[] = [
+      { ...thought('a'), tools: [
+        { id: 'shared-call', name: 'read', status: 'running' },
+        { name: 'bash', status: 'success' },
+      ] },
+      { ...call('b'), tools: [{ id: 'shared-call', name: 'read', status: 'success' }] },
+    ];
+    const ids = (input: ChatMessage[]) => groupToolMessages(input)
+      .flatMap(row => row.kind === 'work' ? row.items.map(item => item.id) : []);
+    const original = ids(messages);
+    expect(original).toEqual(['a:thought', 'a:tool:shared-call', 'a:tool:1', 'b:tool:shared-call']);
+    expect(new Set(original).size).toBe(original.length);
+    expect(ids(messages.map(message => ({
+      ...message, tools: message.tools?.map(tool => ({ ...tool, output: 'updated' })),
+    })))).toEqual(original);
+  });
+
 });

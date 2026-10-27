@@ -8,7 +8,8 @@ import { startAgentBrowserDashboard } from "./integrations/agent-browser/dashboa
 import { createAgentBrowserDashboardProxy } from "./integrations/agent-browser/dashboardProxy.ts";
 import { startSchedulerTimer } from "./features/scheduler/schedulerRunner.ts";
 import { startBackgroundJobService } from "./features/backgroundJobs/backgroundJobService.ts";
-import { wakeRuntimeForBackgroundJob } from "./integrations/pi/runtime/runtimeManager.ts";
+import { startSessionSummarySync } from "./integrations/pi/sessionSummaryIndex.ts";
+import { getActiveRuntime, wakeRuntimeForBackgroundJob } from "./integrations/pi/runtime/runtimeManager.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +17,7 @@ const distDir = path.resolve(__dirname, "../dist");
 const dashboardProxy = createAgentBrowserDashboardProxy();
 const app = createApp({ dashboardMiddleware: dashboardProxy.middleware, distDir });
 
+startSessionSummarySync((sessionId) => !!getActiveRuntime(sessionId));
 startEvictionTimer();
 startModelRefreshTimer();
 startSchedulerTimer();

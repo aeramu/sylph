@@ -1,4 +1,4 @@
-import { createSignal, createEffect, For, Show } from 'solid-js';
+import { createSignal, createEffect, createMemo, For, Show } from 'solid-js';
 import type { ToolCall } from '../../types';
 import { renderMarkdown, stripAnsi } from '../../lib/markdown';
 import { highlightCodeToHtml, highlightMarkdownCodeBlocks } from '../../lib/codeHighlight';
@@ -74,37 +74,37 @@ function editLineStats(args?: Record<string, any>): { added: number; deleted: nu
 }
 
 export default function ToolExecution(props: { tool: ToolCall }) {
-  // Running tools stay expanded; finished ones auto-collapse on the
-  // running -> done transition (same pattern as ThinkingSection). Manual
-  // toggles after that are left alone.
+  // Untouched running tools auto-collapse on completion. Explicit reader
+  // choices take precedence, including choices made while the tool runs.
   const isRunning = () => props.tool.status === 'running';
   const [expanded, setExpanded] = createSignal(isRunning());
   let wasRunning = isRunning();
+  let manuallyToggled = false;
   createEffect(() => {
-    if (wasRunning && !isRunning()) setExpanded(false);
+    if (wasRunning && !isRunning() && !manuallyToggled) setExpanded(false);
     wasRunning = isRunning();
   });
   const toolPath = () => String(props.tool.args?.path ?? '');
-  const summary = toolSummary(props.tool.name, props.tool.args);
-  const argSections = formatToolArgs(props.tool.name, props.tool.args);
+  const summary = createMemo(() => toolSummary(props.tool.name, props.tool.args));
+  const argSections = createMemo(() => formatToolArgs(props.tool.name, props.tool.args));
   const lineStats = () => props.tool.name === 'edit' ? editLineStats(props.tool.args) : null;
   return (
     <div class="tool-execution">
       <div
         class={`tool-header ${props.tool.status} ${expanded() ? 'expanded' : ''}`}
-        onClick={() => setExpanded(!expanded())}
+        onClick={() => { manuallyToggled = true; setExpanded(!expanded()); }}
       >
         <span class="tool-name">{props.tool.name}</span>
-        {summary && (
+        <Show when={summary()}>
           <Show
             when={props.tool.name === 'bash'}
-            fallback={<span class="tool-summary">{summary}</span>}
+            fallback={<span class="tool-summary">{summary()}</span>}
           >
             <span class="tool-summary tool-summary-code">
-              <InlineHighlightedCode code={summary} language="bash" />
+              <InlineHighlightedCode code={summary()} language="bash" />
             </span>
           </Show>
-        )}
+        </Show>
         <Show when={lineStats()}>
           {(stats) => (
             <span class="tool-edit-stats">
@@ -113,14 +113,14 @@ export default function ToolExecution(props: { tool: ToolCall }) {
             </span>
           )}
         </Show>
-        {(argSections.length > 0 || props.tool.output) && (
+        {(argSections().length > 0 || props.tool.output) && (
           <DisclosureChevron expanded={expanded()} class="tool-chevron" />
         )}
       </div>
       <Show when={expanded()}>
-        {argSections.length > 0 && (
+        {argSections().length > 0 && (
           <div class="tool-call">
-            <For each={argSections}>
+            <For each={argSections()}>
               {(section) => (
                 <div class={`tool-call-section ${section.label.toLowerCase()}`}>
                   <div class="tool-call-label">{section.label}</div>

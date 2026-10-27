@@ -3,7 +3,7 @@ import type { SessionInfo } from './api';
 import { compareSessionGroups, directoryGroupStartingPath, isNeutralSessionGroup } from './sessionGroupActions';
 
 const session = (value: Partial<SessionInfo>): SessionInfo => ({
-  id: 'session', modified: new Date(0).toISOString(), messageCount: 1, firstMessage: 'hello', ...value,
+  id: 'session', modified: new Date(0).toISOString(), firstMessage: 'hello', ...value,
 });
 
 describe('session group actions', () => {

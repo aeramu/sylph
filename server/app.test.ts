@@ -48,6 +48,30 @@ afterAll(async () => {
 });
 
 describe("HTTP application", () => {
+  it("lists only owned metadata, even with no index or a changed history file", async () => {
+    const cold = await fetch(`${baseUrl}/api/sessions`);
+    expect(cold.status).toBe(200);
+    expect(await cold.json()).toEqual({ sessions: [], indexing: true });
+    const { getSessionSummaryRepository } = await import('./features/sessions/lifecycle/sessionSummaryRepository.ts');
+    const repository = getSessionSummaryRepository();
+    const history = path.join(storeRoot, 'list-only.jsonl');
+    fs.writeFileSync(history, 'not conversation JSON: this must never be parsed by listing');
+    repository.update('list-only', () => ({
+      id: 'list-only', path: history, cwd: storeRoot, created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-01T00:00:00.000Z', firstMessage: 'Saved preview', name: 'Saved title',
+    }));
+    const read = vi.spyOn(fs, 'readFileSync');
+    try {
+      const response = await fetch(`${baseUrl}/api/sessions`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ sessions: [{ id: 'list-only', name: 'Saved title', firstMessage: 'Saved preview' }] });
+      expect(read.mock.calls.some(([file]) => String(file).endsWith('.jsonl'))).toBe(false);
+    } finally {
+      read.mockRestore();
+      repository.remove('list-only');
+    }
+  });
+
   it("serves project data through the composed router", async () => {
     const response = await fetch(`${baseUrl}/api/projects`);
     expect(response.status).toBe(200);

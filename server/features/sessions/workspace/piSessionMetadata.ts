@@ -34,7 +34,7 @@ function validDirectory(value: unknown): value is SessionDirectoryBinding {
     && (directory.worktreeRoot === undefined || typeof directory.worktreeRoot === "string");
 }
 
-function parseMetadata(value: unknown): SylphWorkspaceMetadata | undefined {
+export function parseWorkspaceMetadata(value: unknown): SylphWorkspaceMetadata | undefined {
   if (!value || typeof value !== "object") return undefined;
   const metadata = value as Record<string, unknown>;
   if (metadata.version !== SYLPH_WORKSPACE_METADATA_VERSION
@@ -72,12 +72,12 @@ export function appendWorkspaceMetadata(sessionManager: SessionHistoryHandle, bi
 }
 
 /** Return the latest valid Sylph workspace entry; Pi sessions are append-only. */
-export function getWorkspaceMetadata(sessionManager: SessionHistoryHandle): SylphWorkspaceMetadata | undefined {
+export function getWorkspaceMetadata(sessionManager: Pick<SessionHistoryHandle, "getEntries">): SylphWorkspaceMetadata | undefined {
   const entries = sessionManager.getEntries();
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index];
     if (entry.type !== "custom" || entry.customType !== SYLPH_WORKSPACE_ENTRY_TYPE) continue;
-    const metadata = parseMetadata(entry.data);
+    const metadata = parseWorkspaceMetadata(entry.data);
     if (metadata) return metadata;
   }
   return undefined;
@@ -87,7 +87,7 @@ export function getWorkspaceMetadata(sessionManager: SessionHistoryHandle): Sylp
  * Make embedded Pi metadata authoritative while retaining index-only fields
  * that do not belong in the portable session (sessionFile and approvals).
  */
-export function reconcileSessionBinding(sessionManager: SessionHistoryHandle, sessionFile = sessionManager.getSessionFile?.()): SessionBinding | undefined {
+export function reconcileSessionBinding(sessionManager: Pick<SessionHistoryHandle, "getSessionId" | "getEntries" | "getSessionFile">, sessionFile = sessionManager.getSessionFile?.()): SessionBinding | undefined {
   const metadata = getWorkspaceMetadata(sessionManager);
   if (!metadata) return getSessionBinding(sessionManager.getSessionId());
   const existing = getSessionBinding(sessionManager.getSessionId());

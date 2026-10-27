@@ -6,6 +6,7 @@ import { saveSessionBinding } from "../../../features/sessions/workspace/workspa
 import { piSessionHistory } from "../sessionHistoryAdapter.ts";
 import { createExtensionUiContext } from "../ui/extensionUiAdapter.ts";
 import { buildRuntime } from "./runtimeFactory.ts";
+import { indexLoadedSession } from "../../../features/sessions/lifecycle/sessionSummaryService.ts";
 import { subscribeRuntimeEvents } from "./runtimeEventAdapter.ts";
 import type { NewSessionOptions } from "../../../features/sessions/lifecycle/sessionWorkflowTypes.ts";
 import type { SessionRuntimeEvents } from "./sessionRuntimeTypes.ts";
@@ -51,6 +52,7 @@ export async function buildSessionRuntime(
     saveSessionBinding({ ...savedBinding, sessionFile });
   }
 
+  indexLoadedSession(resolved.sessionManager);
   subscribeRuntimeEvents(runtime, resolved.sessionManager, events);
   return { runtime, resolvedSessionId };
 }

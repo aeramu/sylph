@@ -3,6 +3,8 @@ import type { SessionHistoryHandle } from "../../../features/sessions/lifecycle/
 import { broadcast } from "../../../platform/events/sseHub.ts";
 import { getContextInfo } from "./contextUsage.ts";
 import { syncSessionModelMetadata } from "./modelMetadata.ts";
+import { recordSessionMessage, recordSessionName } from "../../../features/sessions/lifecycle/sessionSummaryService.ts";
+import { noteManagedSessionFile } from "../sessionSummaryIndex.ts";
 import { consumePendingUserMessage } from "./pendingUserMessages.ts";
 import type { SessionRuntimeEvents } from "./sessionRuntimeTypes.ts";
 
@@ -50,6 +52,16 @@ export function subscribeRuntimeEvents(
       }).catch((error: unknown) => console.warn("[models] Session metadata sync failed:", error));
     }
     const projected = projectRuntimeEvent(event, runtime.session);
+    // Keep the list projection current using the event already in memory.
+    // Never walk the conversation or reopen its JSONL file on live updates.
+    try {
+      if (event.type === "message_end" && (event.message.role === "user" || event.message.role === "assistant")) recordSessionMessage(sessionId, event.message);
+      if (event.type === "session_info_changed") recordSessionName(sessionId, event.name);
+      const file = sessionManager.getSessionFile?.();
+      if (file && (event.type === "agent_end" || event.type === "compaction_end" || event.type === "session_info_changed")) {
+        queueMicrotask(() => { void noteManagedSessionFile(sessionId, file).catch((error) => console.warn("[sessions] File stamp failed:", error)); });
+      }
+    } catch (error) { console.warn("[sessions] List metadata update failed:", error); }
     const payload: Record<string, unknown> = {
       sessionId,
       eventSeq: events.nextSequence(sessionId),

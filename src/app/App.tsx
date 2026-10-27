@@ -1,10 +1,10 @@
 import { createSignal, onCleanup, onMount, lazy, Show, Suspense } from 'solid-js';
 import type { DraftSession } from '../types';
-import ChatInterface from '../features/chat/ChatInterface';
 import SessionSidebar from '../features/sessions/SessionSidebar';
 import { startPointerResize } from '../lib/resize';
 import './App.css';
 
+const ChatInterface = lazy(() => import('../features/chat/ChatInterface'));
 const SettingsModal = lazy(() => import('../features/settings/SettingsModal'));
 const SchedulesScreen = lazy(() => import('../features/scheduler/SchedulesScreen'));
 
@@ -171,7 +171,7 @@ function App() {
           />
         </Suspense>
       </Show>
-      <Show when={showSchedules()} fallback={<ChatInterface
+      <Show when={showSchedules()} fallback={<Suspense><ChatInterface
         activeSessionId={activeSessionId()}
         activeProjectId={activeProjectId()}
         onSelectProject={setActiveProjectId}
@@ -199,7 +199,7 @@ function App() {
         onTurnComplete={() => {
           setRefreshSidebar(r => r + 1);
         }}
-      />}>
+      /></Suspense>}>
         <Suspense>
           <SchedulesScreen
             onClose={() => setShowSchedules(false)}

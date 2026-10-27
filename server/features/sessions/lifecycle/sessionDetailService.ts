@@ -83,3 +83,9 @@ export async function abortSession(sessionId: string) {
   await runtime.session.abort();
   return { success: true as const };
 }
+
+/** Expensive estimates are requested only when the context popover is opened. */
+export async function getSessionContextDetails(sessionId: string) {
+  const runtime = await getOrInitRuntime(sessionId);
+  return { context: getContextInfo(runtime.session, { details: true }) ?? null };
+}

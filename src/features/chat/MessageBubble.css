@@ -3,6 +3,7 @@
   flex-direction: column;
   animation: fadeIn 0.4s ease-out;
   width: 100%;
+  min-width: 0;
   padding: 0;
 }
 
@@ -103,6 +104,15 @@
   color: #fca5a5;
   font-size: 0.85rem;
   line-height: 1.4;
+}
+
+.message-error svg {
+  flex-shrink: 0;
+}
+
+.message-error span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .message-content p {

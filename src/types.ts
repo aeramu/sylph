@@ -1,4 +1,5 @@
 import type { ChatFileAttachment } from '../shared/attachments';
+import type { ContextUsageBreakdown } from '../shared/contextUsage';
 
 export type BackgroundJobStatus = 'running' | 'completed' | 'failed' | 'killed';
 
@@ -155,15 +156,16 @@ export const THINKING_LEVELS: ThinkingLevelOption[] = [
 ];
 
 // Context-window snapshot computed server-side (see getContextInfo in
-// server/runtime/index.ts). tokens/percent are null right after compaction, before
+// server/integrations/pi/runtime/contextUsage.ts). tokens/percent are null right after compaction, before
 // the next assistant response re-establishes real usage.
 export interface ContextInfo {
   tokens: number | null;
   contextWindow: number;
   percent: number | null;
-  // chars/4 estimates — the model-reported number is `tokens`.
+  // Text uses chars/4; media uses SDK heuristics. Aggregate `tokens` is SDK-reported.
   systemPromptTokens: number;
   toolTokens: number;
+  breakdown?: ContextUsageBreakdown;
   stats?: {
     userMessages: number;
     assistantMessages: number;

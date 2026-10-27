@@ -47,7 +47,7 @@ describe('mapHistoryToMessages', () => {
     });
   });
 
-  it('updates the original bg_run card from persisted completion details instead of duplicating it', () => {
+  it('updates the original bg_run card and renders completion before the resumed assistant', () => {
     const messages = mapHistoryToMessages([
       {
         id: 'assistant-1', role: 'assistant',
@@ -61,9 +61,15 @@ describe('mapHistoryToMessages', () => {
         role: 'custom', customType: 'sylph.background-jobs', display: true,
         details: { jobs: [{ id: 'bg-1', name: 'Build', status: 'completed', exitCode: 0, outputBytes: 42 }] },
       },
+      { id: 'assistant-2', role: 'assistant', content: [{ type: 'text', text: 'Build passed.' }] },
     ]);
 
-    expect(messages).toHaveLength(1);
+    expect(messages).toHaveLength(3);
+    expect(messages[1]).toMatchObject({
+      role: 'background-job',
+      backgroundJobs: [{ id: 'bg-1', name: 'Build', status: 'completed', exitCode: 0 }],
+    });
+    expect(messages[2]).toMatchObject({ role: 'assistant', content: 'Build passed.' });
     expect(messages[0].tools?.[0]).toMatchObject({
       name: 'bg_run', status: 'success',
       backgroundJob: { id: 'bg-1', name: 'Build', status: 'completed', exitCode: 0, outputBytes: 42 },

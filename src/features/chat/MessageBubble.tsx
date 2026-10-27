@@ -1,4 +1,4 @@
-import { createEffect, For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show } from 'solid-js';
 import type { ChatMessage } from '../../types';
 import { formatAttachmentSize } from '../../../shared/attachments';
 import { renderMarkdown } from '../../lib/markdown';
@@ -10,10 +10,15 @@ import BackgroundJobCard from './components/BackgroundJobCard';
 import './MessageBubble.css';
 
 export default function MessageBubble(props: { msg: ChatMessage; sessionId?: string; onImageClick: (url: string) => void }) {
+  // Timeline projections can change identity without changing content. Gate
+  // innerHTML and highlighting on Markdown rather than the message wrapper.
+  const content = createMemo(() => props.msg.content);
+  const processThinkingTags = createMemo(() => props.msg.role !== 'assistant');
+  const markdown = createMemo(() => renderMarkdown(content(), { processThinkingTags: processThinkingTags() }));
   let contentRef: HTMLDivElement | undefined;
 
   createEffect(() => {
-    void props.msg.content;
+    void markdown();
     highlightMarkdownCodeBlocks(contentRef);
   });
 
@@ -75,7 +80,7 @@ export default function MessageBubble(props: { msg: ChatMessage; sessionId?: str
         <div
           ref={contentRef}
           class="message-content"
-          innerHTML={renderMarkdown(props.msg.content, { processThinkingTags: props.msg.role !== 'assistant' })}
+          innerHTML={markdown()}
         />
 
         <Show when={props.msg.errorMessage}>
@@ -90,7 +95,7 @@ export default function MessageBubble(props: { msg: ChatMessage; sessionId?: str
         </Show>
 
         <Show when={props.msg.tools?.length}>
-          <ToolGroup items={(props.msg.tools ?? []).map(tool => ({ kind: 'tool' as const, tool }))} sessionId={props.sessionId} />
+          <ToolGroup items={(props.msg.tools ?? []).map((tool, index) => ({ id: `${props.msg.id}:tool:${tool.id ?? index}`, kind: 'tool' as const, tool }))} sessionId={props.sessionId} />
         </Show>
 
         <Show when={props.msg.isStreaming}><ThinkingIndicator /></Show>

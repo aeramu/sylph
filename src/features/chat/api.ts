@@ -164,3 +164,7 @@ export function attachFolder(sessionId: string, input: { path: string; name?: st
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   });
 }
+
+export function getSessionContextDetails(sessionId: string, signal?: AbortSignal): Promise<{ context: ContextInfo | null }> {
+  return api(`/api/sessions/${encodeURIComponent(sessionId)}/context`, { signal, cache: 'no-store' });
+}

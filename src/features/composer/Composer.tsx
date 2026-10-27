@@ -54,9 +54,9 @@ export default function Composer(props: {
 }) {
   const [input, setInput] = createSignal(props.draftText);
   const {
-    attachments, error: attachmentError, isReading: isReadingAttachments, isDragOver, addFiles, remove: removeAttachment, reset: resetAttachments, take: takeAttachments,
+    attachments, error: attachmentError, isReading: isReadingAttachments, isDragOver, addFiles, remove: removeAttachment, take: takeAttachments,
     handleFileInput, handlePaste, handleDrop, handleDragEnter, handleDragLeave,
-  } = createAttachments();
+  } = createAttachments(() => props.draftKey);
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const [caretPos, setCaretPos] = createSignal<number | null>(null);
   const [activeMention, setActiveMention] = createSignal<ActiveMention | null>(null);
@@ -102,7 +102,6 @@ export default function Composer(props: {
       speechInput.resetError();
       const text = props.draftText;
       setInput(text);
-      resetAttachments();
       if (textareaRef) textareaRef.value = text;
     },
   ));
@@ -342,6 +341,7 @@ export default function Composer(props: {
 
   const handleSubmit = (e?: Event) => {
     e?.preventDefault();
+    if (props.disabled) return;
     if (isListening() || isStartingVoice()) cancelVoiceInput();
     // Intercept built-in commands locally instead of sending them to the agent.
     const commandMatch = input().trim().match(/^\/(\S+)(?:\s+(.*))?$/);
@@ -351,7 +351,9 @@ export default function Composer(props: {
       builtin.run(commandMatch[2]);
       return;
     }
-    if (isReadingAttachments() || (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0)) return;
+    // Drafting is available offline, but neither Enter nor a stale click may
+    // submit (or consume the draft's attachments) until the stream reconnects.
+    if (!props.isConnected || isReadingAttachments() || (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0)) return;
     const text = input();
     const pending = takeAttachments();
     updateInput('');
@@ -485,7 +487,7 @@ export default function Composer(props: {
           onSelect={syncCaret}
           onPaste={handlePaste}
           rows={1}
-          disabled={!props.isConnected || props.disabled}
+          disabled={props.disabled}
         />
       </div>
       <Show when={voiceError()}>
@@ -549,14 +551,14 @@ export default function Composer(props: {
         </div>
 
         <div class="input-toolbar-right">
-        <ContextIndicator context={props.contextInfo ?? null} />
+        <ContextIndicator context={props.contextInfo ?? null} sessionId={props.sessionId} />
         <Show when={props.isProcessing}>
           <Show when={!isEmpty()}>
             <button
               class="send-button"
               onClick={() => handleSubmit()}
               disabled={props.disabled || !props.isConnected}
-              title="Steer the agent — delivers this message mid-run"
+              title={!props.isConnected ? "Disconnected — reconnect to send" : "Steer the agent — delivers this message mid-run"}
               aria-label="Steer the agent"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -581,7 +583,7 @@ export default function Composer(props: {
               class="send-button"
               onClick={() => handleSubmit()}
               disabled={props.disabled || !props.isConnected}
-              title={props.disabled ? "Respond to the request first" : "Send message"}
+              title={!props.isConnected ? "Disconnected — reconnect to send" : props.disabled ? "Respond to the request first" : "Send message"}
               aria-label="Send message"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -594,7 +596,7 @@ export default function Composer(props: {
               class={`send-button microphone-button ${isListening() || isStartingVoice() ? 'listening' : ''}`}
               type="button"
               onClick={toggleVoiceInput}
-              disabled={props.disabled || !props.isConnected || !voiceInputSupported()}
+              disabled={props.disabled || !voiceInputSupported()}
               title={!voiceInputSupported()
                 ? "Voice input is not supported in this browser"
                 : isListening() || isStartingVoice()

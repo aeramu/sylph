@@ -33,11 +33,13 @@ function FileDiffSection(props: { file: FileDiff; defaultExpanded: boolean }) {
 // reconstructed from edit/write tool calls (see lib/sessionDiff.ts).
 export default function ChangesTab(props: {
   diff: DiffSummary;
+  pending?: boolean;
   turnFilter: number | null;
   onClearFilter: () => void;
 }) {
   return (
-    <div class="changes-tab">
+    <div class="changes-tab" aria-busy={props.pending ? 'true' : 'false'}>
+      <Show when={props.pending}><div class="changes-empty" role="status">Updating changes…</div></Show>
       <Show when={props.turnFilter != null}>
         <div class="changes-filter">
           <span class="changes-filter-label">For turn {props.turnFilter} only</span>
@@ -52,7 +54,7 @@ export default function ChangesTab(props: {
       <Show
         when={props.diff.files.length > 0}
         fallback={
-          <div class="changes-empty">
+          <div class="changes-empty" hidden={props.pending}>
             {props.turnFilter != null
               ? `No file changes in turn ${props.turnFilter}.`
               : 'No file changes in this session yet.'}

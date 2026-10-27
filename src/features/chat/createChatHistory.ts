@@ -13,7 +13,8 @@ export class ChatHistoryController<T extends { type: string; sessionId?: string;
       if (sequence !== this.requestSequence) return undefined;
       return { snapshot, events: this.eventBuffer.finish(sessionId, snapshot.eventSeq) };
     } catch (error) {
-      if (sequence === this.requestSequence) this.eventBuffer.cancel();
+      if (sequence !== this.requestSequence) return undefined;
+      this.eventBuffer.cancel();
       throw error;
     }
   }

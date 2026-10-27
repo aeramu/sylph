@@ -21,6 +21,7 @@ vi.mock("../../../config.ts", async (importOriginal) => ({
 const projects = await import("../../projects/projectRepository.ts");
 const bindings = await import("../workspace/workspaceBindingRepository.ts");
 const metadata = await import("../workspace/piSessionMetadata.ts");
+const { getSessionSummaryRepository } = await import("./sessionSummaryRepository.ts");
 const { deleteSession, moveSessionToProject, renameSession, setSessionModel, setSessionPermissionMode } = await import("./sessionMutationService.ts");
 
 function persistedSession(): { manager: SessionManager; binding: SessionBinding } {
@@ -57,6 +58,7 @@ describe("session mutations", () => {
     })).resolves.toEqual({ success: true, name: "Release plan follow-up" });
 
     expect(SessionManager.open(manager.getSessionFile()!).getSessionName()).toBe("Release plan follow-up");
+    expect(getSessionSummaryRepository().list()[0].name).toBe("Release plan follow-up");
   });
 
   it("renames through a live runtime so its session tree stays current", async () => {
@@ -127,6 +129,7 @@ describe("session mutations", () => {
   it("permanently deletes an idle session file and binding", async () => {
     const { manager, binding } = persistedSession();
     const sessionFile = manager.getSessionFile()!;
+    getSessionSummaryRepository().update(binding.sessionId, () => ({ id: binding.sessionId, path: sessionFile, cwd: binding.cwd, created: new Date().toISOString(), modified: new Date().toISOString(), firstMessage: "hello" }));
     const dispose = vi.fn();
     const removeBackgroundJobs = vi.fn(async () => undefined);
 
@@ -137,6 +140,7 @@ describe("session mutations", () => {
 
     expect(fs.existsSync(sessionFile)).toBe(false);
     expect(bindings.getSessionBinding(binding.sessionId)).toBeUndefined();
+    expect(getSessionSummaryRepository().list()).toEqual([]);
     expect(dispose).toHaveBeenCalledWith(binding.sessionId, "session deleted");
     expect(removeBackgroundJobs).toHaveBeenCalledWith(binding.sessionId);
   });
