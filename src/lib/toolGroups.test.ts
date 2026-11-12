@@ -66,3 +66,18 @@ describe('groupToolMessages', () => {
   });
 
 });
+
+it('does not merge work across an invisible user-turn boundary when older history is prepended', () => {
+  const recent: ChatMessage[] = [
+    { id: 'u2', role: 'user', content: '' },
+    call('a2'),
+  ];
+  const older: ChatMessage[] = [
+    { id: 'u1', role: 'user', content: 'Earlier request' },
+    call('a1'),
+  ];
+  const initial = groupToolMessages(recent);
+  const combined = groupToolMessages([...older, ...recent]);
+  expect(initial.filter(row => row.kind === 'work').map(row => row.id)).toEqual(['a2:tools']);
+  expect(combined.filter(row => row.kind === 'work').map(row => row.id)).toEqual(['a1:tools', 'a2:tools']);
+});

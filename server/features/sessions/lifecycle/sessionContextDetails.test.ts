@@ -15,7 +15,10 @@ vi.mock('../../interactions/sessionStatusStore.ts', () => ({ getSessionStatuses:
 vi.mock('../../artifacts/artifactPresentationRequests.ts', () => ({ getPendingArtifactRequest: () => undefined, acknowledgeArtifactRequest: vi.fn() }));
 vi.mock('../../../integrations/pi/runtime/pendingUserMessages.ts', () => ({ getPendingUserMessages: () => [] }));
 
-const session = { messages: [{ role: 'user', content: 'Full history remains available' }], state: {}, sessionManager: {} };
+const messages = [{ role: 'user', content: 'Full history remains available' }];
+const session = { messages, state: {}, sessionManager: {
+  getBranch: () => messages.map(message => ({ type: 'message', message })),
+} };
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(getOrInitRuntime).mockResolvedValue({ session }); });
 
 it('returns unchanged history with only a fast context snapshot on session open', async () => {

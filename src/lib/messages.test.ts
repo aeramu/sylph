@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapHistoryToMessages, mapSessionSnapshotMessages } from './messages';
+import { hasRenderableContent, mapHistoryToMessages, mapSessionSnapshotMessages } from './messages';
 
 describe('mapHistoryToMessages', () => {
   it('normalizes inline thinking into the canonical thinking fields', () => {
@@ -189,5 +189,23 @@ describe('provider response IDs are not timeline identities', () => {
     const messages = mapSessionSnapshotMessages({ messages: [reply(1, 'Partial')], streamingMessage: reply(1, 'Complete') });
     expect(messages).toHaveLength(1);
     expect(messages[0].content).toBe('Complete');
+  });
+});
+
+describe('compaction history', () => {
+  it('keeps original turns and renders each compaction as a stable marker', () => {
+    const history = [
+      { role: 'user', content: 'Before compaction', timestamp: 1 },
+      { role: 'assistant', content: [{ type: 'text', text: 'Old answer' }], timestamp: 2 },
+      { id: 'compact-1', role: 'compactionSummary', summary: 'First summary', timestamp: 3 },
+      { role: 'user', content: 'After compaction', timestamp: 4 },
+      { id: 'compact-2', role: 'compactionSummary', summary: '', timestamp: 5 },
+    ];
+    const messages = mapHistoryToMessages(history);
+    expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'compaction', 'user', 'compaction']);
+    expect(messages[2]).toEqual({ id: 'compact-1', role: 'compaction', content: 'First summary' });
+    expect(messages[4]).toEqual({ id: 'compact-2', role: 'compaction', content: '' });
+    expect(hasRenderableContent(messages[4])).toBe(true);
+    expect(mapHistoryToMessages(history).map(message => message.id)).toEqual(messages.map(message => message.id));
   });
 });

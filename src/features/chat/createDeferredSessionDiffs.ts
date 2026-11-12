@@ -28,8 +28,9 @@ export function createDeferredSessionDiffs(options: {
   messages: readonly ChatMessage[];
   sessionKey: Accessor<string>;
   ready: Accessor<boolean>;
+  prefix?: Accessor<readonly ChatMessage[]>;
 }) {
-  const inputs = createMemo(() => diffInputs(options.messages));
+  const inputs = createMemo(() => diffInputs([...(options.prefix?.() ?? []), ...options.messages]));
   const [result, setResult] = createSignal<{ key: string; value: SessionDiffs }>();
   const [pending, setPending] = createSignal(true);
   const blank = empty();
@@ -37,10 +38,14 @@ export function createDeferredSessionDiffs(options: {
     const key = options.sessionKey();
     const ready = options.ready();
     const messages = inputs();
+    const prefixLength = options.prefix?.().length ?? 0;
     setPending(true);
     if (!ready) return;
     const cancel = afterPaint(() => {
-      setResult({ key, value: computeSessionDiffs(messages) });
+      const value = computeSessionDiffs(messages);
+      // Summaries use the complete input; timeline indices use only visible history.
+      value.turnOf = value.turnOf.slice(prefixLength);
+      setResult({ key, value });
       setPending(false);
     });
     onCleanup(cancel);

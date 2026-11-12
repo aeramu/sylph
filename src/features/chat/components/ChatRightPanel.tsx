@@ -1,6 +1,6 @@
 import { lazy, Show, Suspense } from 'solid-js';
 import type { ProjectInfo } from '../../../types';
-import type { DiffSummary } from '../../../lib/sessionDiff';
+import type { ChangeSummary } from '../../../../shared/sessionChanges.ts';
 import CustomSelect from '../../../shared/ui/CustomSelect';
 import RightPanel, { type PanelTabId } from '../../../shared/ui/RightPanel';
 import type { ReviewCommentRequest } from '../../../shared/ui/ReviewCommentPopover';
@@ -13,7 +13,7 @@ const GitTab = lazy(() => import('../../git/GitTab'));
 export default function ChatRightPanel(props: {
   open: boolean; tab: PanelTabId; connected: boolean; project?: ProjectInfo; projectId?: string; sessionId?: string;
   directoryId?: string; gitDirectoryId: string; gitRefreshTrigger: number; artifactPath?: string; artifactRefreshTrigger: number;
-  diff: DiffSummary; diffPending?: boolean; turnFilter: number | null;
+  diff: ChangeSummary; changesRevision?: string; diffPending?: boolean; diffError?: string; onRetryDiffs?: () => void; turnFilter: number | null;
   onSelectTab: (tab: PanelTabId) => void; onClose: () => void; onResize: (event: PointerEvent) => void;
   onGitDirectory: (id: string) => void; onClearTurn: () => void; onComment: (request: ReviewCommentRequest) => void;
 }) {
@@ -23,7 +23,11 @@ export default function ChatRightPanel(props: {
       activeTab={props.tab} onSelectTab={props.onSelectTab} onClose={props.onClose}>
       <Show when={props.open && props.tab === 'browser'}><Suspense><BrowserTab/></Suspense></Show>
       <Show when={props.open && props.tab === 'artifacts'}><Suspense><ArtifactsTab sessionId={props.sessionId} requestedPath={props.artifactPath} refreshTrigger={props.artifactRefreshTrigger} onComment={props.onComment}/></Suspense></Show>
-      <Show when={props.open && props.tab === 'changes'}><Suspense><ChangesTab pending={props.diffPending} diff={props.diff} turnFilter={props.turnFilter} onClearFilter={props.onClearTurn}/></Suspense></Show>
+      <Show when={props.open && props.tab === 'changes'}>
+        <Show when={!props.diffError} fallback={<div class="history-error" role="alert">{props.diffError} <button onClick={props.onRetryDiffs}>Retry</button></div>}>
+          <Suspense><ChangesTab sessionId={props.sessionId} revision={props.changesRevision} onRefreshSummary={props.onRetryDiffs} pending={props.diffPending} diff={props.diff} turnFilter={props.turnFilter} onClearFilter={props.onClearTurn}/></Suspense>
+        </Show>
+      </Show>
       <Show when={props.open && props.tab === 'git'}><Suspense>
         <Show when={props.project && props.project.directories.length > 0} fallback={<div class="git-empty">Add a folder to use Git.</div>}>
         <Show when={props.project && props.project.directories.length > 1}><div class="git-root-selector"><span>Repository</span>

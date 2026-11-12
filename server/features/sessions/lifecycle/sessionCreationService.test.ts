@@ -31,6 +31,7 @@ function handle(id: string, cwd: string): SessionHistoryHandle {
     getCwd: () => cwd,
     getSessionFile: () => path.join(root, `${id}.jsonl`),
     getEntries: () => [],
+    getBranch: () => [],
     appendCustomEntry: () => undefined,
     buildSessionContext: () => ({ messages: [] }),
   };

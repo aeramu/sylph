@@ -2,7 +2,7 @@ import type { SetStoreFunction } from 'solid-js/store';
 import type { ChatMessage } from '../types';
 import { normalizeAssistantThinking } from './messageThinking';
 import {
-  backgroundJobsFromCustomMessage, backgroundJobsFromToolDetails, mapAgentUserMessage, mapCustomMessage, messageId,
+  backgroundJobsFromCustomMessage, backgroundJobsFromToolDetails, mapAgentUserMessage, mapCompactionMessage, mapCustomMessage, messageId,
 } from './messages';
 
 export interface AgentEventCallbacks {
@@ -39,6 +39,11 @@ export function applyAgentEvent(
   event: any,
   callbacks: AgentEventCallbacks,
 ) {
+  if (event.type === 'compaction_end' && event.compactionMessage && !event.aborted) {
+    const marker = mapCompactionMessage(event.compactionMessage);
+    if (!messages.some((message) => message.id === marker.id)) setMessages([...messages, marker]);
+  }
+
   if (event.type === 'message_start') {
     const msgId = messageId(event.message ?? {});
 

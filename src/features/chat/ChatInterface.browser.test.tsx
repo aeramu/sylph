@@ -15,7 +15,7 @@ afterEach(() => { dispose?.(); document.body.innerHTML = ''; vi.unstubAllGlobals
 function snapshot(id: string) {
   return { messages: Array.from({ length: 50 }, (_, index) => ({ id: `${id}-${index}`, role: index % 2 ? 'assistant' : 'user', content: `History ${id.split('-')[0]} ${index}\n\nThis is a paragraph of chat history.\n\nThis is more chat history.` })), status: 'idle' };
 }
-async function mount() {
+async function mount(options: { paginated?: boolean; shortHistory?: boolean; running?: boolean; diffResponse?: () => Promise<Response>; olderResponse?: () => Promise<Response> } = {}) {
   let stream: { onmessage?: (event: MessageEvent<string>) => void } | undefined;
   vi.stubGlobal('EventSource', class {
     onmessage?: (event: MessageEvent<string>) => void;
@@ -25,7 +25,25 @@ async function mount() {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const path = new URL(input, window.location.origin).pathname;
     const session = path.match(/^\/api\/sessions\/([^/]+)$/);
-    const body = session ? snapshot(session[1]) : path === '/api/models' ? { models: [] }
+    const older = path.match(/^\/api\/sessions\/([^/]+)\/history$/);
+    const history = (id: string) => {
+      const data = snapshot(id);
+      if (options.shortHistory) return { messages: data.messages.slice(-2).map(message => ({ ...message, content: 'Short recent turn' })),
+        page: { hasMore: true, beforeCursor: `older-${id}`, startIndex: 48, turnOffset: 24 } };
+      if (!options.paginated) return data;
+      const messages: any[] = [...data.messages];
+      messages[47] = { id: `${id}-47`, role: 'assistant', content: [
+        { type: 'thinking', thinking: 'Checking recent work' },
+        { type: 'toolCall', id: 'recent-tool', name: 'bash', arguments: { command: 'pwd' } },
+      ] };
+      messages.splice(48, 0, { role: 'toolResult', toolCallId: 'recent-tool', content: [{ type: 'text', text: 'Recent tool result' }] });
+      return { ...data, ...(options.running ? { isStreaming: true, eventSeq: 10, streamingMessage: { id: 'streamed-assistant', role: 'assistant', content: [{ type: 'text', text: 'In progress' }] } } : {}), messages: messages.slice(40), page: { hasMore: true, beforeCursor: `older-${id}`, startIndex: 40, turnOffset: 20 } };
+    };
+    if (path.endsWith('/changes') && options.diffResponse) return options.diffResponse();
+    if (older && options.olderResponse) return options.olderResponse();
+    if (path.endsWith('/changes')) return Response.json({ revision: 'r1', session: { files: [], added: 0, deleted: 0 }, turns: [] });
+    const body = older ? { messages: snapshot(older[1]).messages.slice(0, 40), page: { hasMore: false, startIndex: 0, turnOffset: 0 } }
+      : session ? history(session[1]) : path === '/api/models' ? { models: [] }
       : path === '/api/projects' ? { projects: [] } : path.includes('/commands') ? { commands: [] } : {};
     return Response.json(body);
   }));
@@ -36,7 +54,7 @@ async function mount() {
   host.style.cssText = 'width: 800px; height: 600px;';
   document.body.append(host);
   dispose = render(() => <ChatInterface activeSessionId={id()} onSessionCreated={() => {}} onLogin={() => {}} />, host);
-  await expect.poll(() => host.textContent?.includes('History alpha 49')).toBe(true);
+  await expect.poll(() => host.textContent?.includes(options.shortHistory ? 'Short recent turn' : 'History alpha 49')).toBe(true);
   const area = host.querySelector('.messages-area') as HTMLElement;
   await expect.poll(() => distance(area)).toBeLessThanOrEqual(2);
   const emit = (event: Record<string, unknown>) => stream?.onmessage?.(new MessageEvent('message', {
@@ -57,6 +75,23 @@ it('opens another session at its latest message after reading older history', as
   setId('beta');
   await expect.poll(() => host.textContent?.includes('History beta 49')).toBe(true);
   await expect.poll(() => distance(area)).toBeLessThanOrEqual(2);
+});
+it('flushes queued text immediately when a streamed message ends', async () => {
+  const { host, emit } = await mount();
+  emit({ type: 'message_start', message: { role: 'assistant', id: 'live-final' } });
+  emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '**Final streamed text**' } });
+  expect(host.textContent).not.toContain('Final streamed text');
+  emit({ type: 'message_end', message: { role: 'assistant' } });
+  expect(host.querySelector('strong')?.textContent).toBe('Final streamed text');
+});
+it('does not apply queued deltas to another session after navigation', async () => {
+  const { host, setId, emit } = await mount();
+  emit({ type: 'message_start', message: { role: 'assistant', id: 'live-old' } });
+  emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Old queued response' } });
+  setId('beta');
+  await expect.poll(() => host.textContent?.includes('History beta 49')).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(host.textContent).not.toContain('Old queued response');
 });
 it('keeps the latest message visible when already pinned content changes height asynchronously', async () => {
   const { host, area } = await mount();
@@ -201,4 +236,179 @@ it('returns to the latest message for a session that was following the bottom', 
   await expect.poll(() => host.textContent?.includes('History alpha 49')).toBe(true);
   await expect.poll(() => distance(area)).toBeLessThanOrEqual(2);
   expect(host.querySelector('.jump-to-latest')).toBeNull();
+});
+
+it('prepends complete older turns without remounting grouped recent work or shifting the reading anchor', async () => {
+  const { host, area } = await mount({ paginated: true });
+  await expect.element(page.getByRole('button', { name: 'Load older messages' })).toBeVisible();
+  expect(host.textContent).not.toContain('History alpha 0');
+  const work = host.querySelector('.tool-group')!;
+  expect(work).not.toBeNull();
+  const toggle = work.querySelector<HTMLButtonElement>('.tool-group-header')!;
+  toggle.click();
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  const recent = host.querySelector<HTMLElement>('[data-scroll-id$="-44"]')!;
+  area.scrollTop = recent.offsetTop - area.offsetTop;
+  const before = recent.getBoundingClientRect().top - area.getBoundingClientRect().top;
+  // No synthetic scroll is needed: the explicit control must also work.
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  await expect.poll(() => host.textContent?.includes('History alpha 0')).toBe(true);
+  await expect.poll(() => Math.abs(recent.getBoundingClientRect().top - area.getBoundingClientRect().top - before)).toBeLessThanOrEqual(2);
+  expect(host.querySelector('.tool-group')).toBe(work);
+  expect(work.querySelector('.tool-group-header')).toBe(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('.history-pagination')).toBeNull();
+});
+
+it('loads older history when scrolling to the top', async () => {
+  const { host, area } = await mount({ paginated: true });
+  area.scrollTop = 0;
+  area.dispatchEvent(new Event('scroll'));
+  await expect.poll(() => host.textContent?.includes('History alpha 0')).toBe(true);
+  const calls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls;
+  expect(calls.filter(([url]) => String(url).includes('/history?'))).toHaveLength(1);
+  expect(calls.some(([url]) => String(url).includes('/diff-history?'))).toBe(false);
+});
+
+it('keeps existing messages visible after an older-page failure and allows retry', async () => {
+  let attempts = 0;
+  const { host } = await mount({ paginated: true, olderResponse: async () => {
+    attempts++;
+    return attempts === 1 ? Response.json({ error: 'Network interrupted' }, { status: 503 })
+      : Response.json({ messages: [{ id: 'older-user', role: 'user', content: 'Recovered older message' }],
+        page: { hasMore: false, startIndex: 0, turnOffset: 0 } });
+  } });
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  await expect.poll(() => host.textContent?.includes('Network interrupted')).toBe(true);
+  expect(host.textContent).toContain('History alpha 49');
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  await expect.poll(() => host.textContent?.includes('Recovered older message')).toBe(true);
+});
+
+it('ignores an older page that finishes after switching sessions', async () => {
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const { host, setId } = await mount({ paginated: true, olderResponse: () => pending });
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  setId('beta');
+  await expect.poll(() => host.textContent?.includes('History beta 49')).toBe(true);
+  finish(Response.json({ messages: [{ id: 'stale', role: 'user', content: 'Stale older page' }],
+    page: { hasMore: false, startIndex: 0, turnOffset: 0 } }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(host.textContent).not.toContain('Stale older page');
+  expect(host.textContent).toContain('History beta 49');
+});
+
+it('hydrates a paginated running snapshot and continues streaming while older history loads', async () => {
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const { host, emit } = await mount({ paginated: true, running: true, olderResponse: () => pending });
+  await expect.poll(() => host.textContent?.includes('In progress')).toBe(true);
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  emit({ type: 'message_update', eventSeq: 11, assistantMessageEvent: { type: 'text_delta', delta: ' and live reply' } });
+  finish(Response.json({ messages: [{ id: 'old-user', role: 'user', content: 'Older request' }],
+    page: { hasMore: false, startIndex: 0, turnOffset: 0 } }));
+  await expect.poll(() => host.textContent?.includes('Older request')).toBe(true);
+  await expect.poll(() => host.textContent?.includes('In progress and live reply')).toBe(true);
+  expect(host.querySelectorAll('[data-scroll-id="streamed-assistant"]')).toHaveLength(1);
+});
+
+it('automatically loads changes without waiting for the Changes panel or retrying failures in a loop', async () => {
+  let attempts = 0;
+  const { host } = await mount({ paginated: true, diffResponse: async () => {
+    attempts++;
+    return Response.json({ error: 'Changes unavailable' }, { status: 503 });
+  } });
+  await expect.poll(() => attempts).toBe(1);
+  expect(host.textContent).not.toContain('Load file changes');
+  expect(host.textContent).toContain('History alpha 49');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  expect(attempts).toBe(1);
+});
+
+it('refreshes changes after a file mutation but not after streamed prose', async () => {
+  let requests = 0;
+  const { emit } = await mount({ paginated: true, diffResponse: async () => {
+    requests++;
+    return Response.json({ revision: `r${requests}`, session: { files: [], added: 0, deleted: 0 }, turns: [] });
+  } });
+  await expect.poll(() => requests).toBe(1);
+  emit({ type: 'message_start', message: { id: 'active', role: 'assistant', content: [] } });
+  emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Writing' } });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  expect(requests).toBe(1);
+  emit({ type: 'tool_execution_start', toolCallId: 'w', toolName: 'write', args: { path: 'x', content: 'new' } });
+  emit({ type: 'tool_execution_end', toolCallId: 'w', toolName: 'write', isError: false, result: { content: [] } });
+  await expect.poll(() => requests).toBe(2);
+});
+
+it('automatically loads successive older pages until short history fills the viewport', async () => {
+  let requests = 0;
+  let inFlight = 0;
+  let maximumInFlight = 0;
+  const { area, host } = await mount({ shortHistory: true, olderResponse: async () => {
+    requests++;
+    inFlight++;
+    maximumInFlight = Math.max(maximumInFlight, inFlight);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    inFlight--;
+    const first = requests === 1;
+    return Response.json({ messages: first
+      ? [{ id: 'tiny-user', role: 'user', content: 'Another short turn' }]
+      : snapshot('older-fill').messages,
+      page: { hasMore: true, beforeCursor: first ? 'next-page' : 'more-pages', startIndex: first ? 46 : 2, turnOffset: first ? 23 : 1 } });
+  } });
+  await expect.poll(() => host.textContent?.includes('History older 49')).toBe(true);
+  await expect.poll(() => area.scrollHeight > area.clientHeight).toBe(true);
+  expect(requests).toBe(2);
+  expect(maximumInFlight).toBe(1);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(requests).toBe(2);
+  await expect.poll(() => distance(area)).toBeLessThanOrEqual(2);
+});
+
+it('stops automatic viewport filling when there is no older history', async () => {
+  let requests = 0;
+  const { host } = await mount({ shortHistory: true, olderResponse: async () => {
+    requests++;
+    return Response.json({ messages: [{ id: 'first', role: 'user', content: 'First turn' }],
+      page: { hasMore: false, startIndex: 0, turnOffset: 0 } });
+  } });
+  await expect.poll(() => host.textContent?.includes('First turn')).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(requests).toBe(1);
+  expect(host.querySelector('.history-pagination')).toBeNull();
+});
+
+it('stops automatic viewport filling after an error and keeps manual retry available', async () => {
+  let requests = 0;
+  const { host } = await mount({ shortHistory: true, olderResponse: async () => {
+    requests++;
+    return requests === 1 ? Response.json({ error: 'Older history offline' }, { status: 503 })
+      : Response.json({ messages: [{ id: 'retried', role: 'user', content: 'Loaded after retry' }],
+        page: { hasMore: false, startIndex: 0, turnOffset: 0 } });
+  } });
+  await expect.poll(() => host.textContent?.includes('Older history offline')).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(requests).toBe(1);
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  await expect.poll(() => host.textContent?.includes('Loaded after retry')).toBe(true);
+  expect(requests).toBe(2);
+});
+
+it('keeps the transcript visible during compaction and shows an expandable summary', async () => {
+  const { host, emit } = await mount();
+  emit({ type: 'compaction_end', aborted: false, result: { summary: 'Summary' },
+    compactionMessage: { id: 'compact-live', role: 'compactionSummary', summary: '**Saved context summary**' } });
+  expect(host.textContent).toContain('History alpha 49');
+  const marker = host.querySelector<HTMLDetailsElement>('.message-compaction')!;
+  expect(marker).not.toBeNull();
+  expect(marker.textContent).toContain('Earlier messages are preserved');
+  expect(marker.open).toBe(false);
+  marker.querySelector('summary')!.click();
+  expect(marker.open).toBe(true);
+  expect(marker.querySelector('strong')?.textContent).toBe('Saved context summary');
+  emit({ type: 'compaction_end', aborted: false,
+    compactionMessage: { id: 'compact-live', role: 'compactionSummary', summary: '**Saved context summary**' } });
+  expect(host.querySelectorAll('.message-compaction')).toHaveLength(1);
 });

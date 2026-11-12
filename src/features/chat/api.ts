@@ -1,4 +1,6 @@
 import { api } from '../../lib/api';
+import type { SessionChanges } from '../../../shared/sessionChanges.ts';
+import type { FileDiff } from '../../../shared/sessionDiff.ts';
 import type { FileAttachmentUpload } from '../../../shared/attachments';
 import type { BackgroundJobInfo, ContextInfo, ThinkingLevel, PermissionMode, ProjectInfo } from '../../types';
 
@@ -25,10 +27,20 @@ export interface SessionBindingInfo {
   permissionMode?: PermissionMode;
 }
 
+export interface HistoryPage {
+  hasMore: boolean;
+  beforeCursor?: string;
+  startIndex: number;
+  turnOffset: number;
+}
+export interface SessionHistoryPage { messages: unknown[]; page: HistoryPage }
+
 export interface SessionSnapshot {
   modelId?: string;
   thinkingLevel?: ThinkingLevel;
   messages?: unknown[];
+  page?: HistoryPage;
+  title?: string;
   name?: string;
   context?: ContextInfo;
   binding?: SessionBindingInfo;
@@ -109,7 +121,21 @@ export async function listCommands() {
 }
 
 export function getSession(sessionId: string): Promise<SessionSnapshot> {
-  return api(`/api/sessions/${encodeURIComponent(sessionId)}`);
+  return api(`/api/sessions/${encodeURIComponent(sessionId)}?history=recent`);
+}
+
+export function getOlderHistory(sessionId: string, before: string): Promise<SessionHistoryPage> {
+  return api(`/api/sessions/${encodeURIComponent(sessionId)}/history?before=${encodeURIComponent(before)}`);
+}
+
+export function getSessionChanges(sessionId: string): Promise<SessionChanges> {
+  return api(`/api/sessions/${encodeURIComponent(sessionId)}/changes`, { cache: 'no-store' });
+}
+
+export function getSessionChangeFile(sessionId: string, file: string, revision: string, turn?: number): Promise<{ revision: string; file: FileDiff | null }> {
+  const query = new URLSearchParams({ file, revision });
+  if (turn !== undefined) query.set('turn', String(turn));
+  return api(`/api/sessions/${encodeURIComponent(sessionId)}/changes?${query}`, { cache: 'no-store' });
 }
 
 export function getBackgroundJobLogs(sessionId: string, jobId: string, maxBytes = 20 * 1024): Promise<BackgroundJobLogResult> {

@@ -12,7 +12,7 @@ export default function MessageTimeline(props: {
   messages: readonly ChatMessage[];
   processing: boolean;
   sessionId?: string;
-  onScroll: () => void;
+  onScroll: (event: Event) => void;
   onImageClick: (url: string) => void;
   turnChipFor: (index: number) => TurnChip | null;
   onOpenTurn: (turn: number) => void;
@@ -22,6 +22,10 @@ export default function MessageTimeline(props: {
   loading?: boolean;
   loadError?: string;
   onRetry?: () => void;
+  hasOlder?: boolean;
+  loadingOlder?: boolean;
+  olderError?: string;
+  onLoadOlder?: () => void;
   showJumpToLatest?: boolean;
   onJumpToLatest?: () => void;
 }) {
@@ -33,6 +37,14 @@ export default function MessageTimeline(props: {
       <div class="messages-content" ref={props.contentRef} aria-busy={props.loading ? 'true' : 'false'}>
         <Show when={props.loading}><div class="history-loading" role="status">Loading conversation…</div></Show>
         <Show when={props.loadError}><div class="history-error" role="alert">{props.loadError} <button onClick={props.onRetry}>Retry</button></div></Show>
+        <Show when={!props.loading && props.hasOlder}>
+          <div class="history-pagination">
+            <button onClick={props.onLoadOlder} disabled={props.loadingOlder}>
+              {props.loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+            </button>
+            <Show when={props.olderError}><div role="alert">{props.olderError}</div></Show>
+          </div>
+        </Show>
         <For each={groupIds()}>{id => {
           const group = () => groups().get(id)!;
           const message = () => { const row = group(); return row.kind === 'message' ? row.message : undefined; };

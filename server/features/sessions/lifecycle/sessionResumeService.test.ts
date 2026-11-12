@@ -25,6 +25,7 @@ function handle(id: string, cwd: string, file: string): SessionHistoryHandle {
     getCwd: () => cwd,
     getSessionFile: () => file,
     getEntries: () => [],
+    getBranch: () => [],
     appendCustomEntry: () => undefined,
     buildSessionContext: () => ({ messages: [] }),
   };

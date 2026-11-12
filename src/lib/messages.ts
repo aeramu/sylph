@@ -85,6 +85,14 @@ export function mapCustomMessage(message: any): ChatMessage | undefined {
   };
 }
 
+export function mapCompactionMessage(message: any): ChatMessage {
+  return {
+    id: messageId(message),
+    role: 'compaction',
+    content: typeof message.summary === 'string' ? message.summary : '',
+  };
+}
+
 // Whether a message has anything worth rendering. Aborted/steered turns can
 // leave empty assistant messages in history; rendering them as blank bubbles
 // injects phantom vertical gaps, so skip them (but always keep streaming ones
@@ -93,6 +101,7 @@ export function hasRenderableContent(m: ChatMessage): boolean {
   return (
     m.role === 'user' ||
     m.role === 'notification' ||
+    m.role === 'compaction' ||
     (m.role === 'background-job' && (m.backgroundJobs?.length ?? 0) > 0) ||
     !!m.isStreaming ||
     !!m.isThinking ||
@@ -212,6 +221,9 @@ export function mapHistoryToMessages(rawMessages: any[]): ChatMessage[] {
   for (const m of rawMessages) {
     if (m.role === 'user') {
       mapped.push(mapAgentUserMessage(m));
+      currentAssistantMessage = null;
+    } else if (m.role === 'compactionSummary') {
+      mapped.push(mapCompactionMessage(m));
       currentAssistantMessage = null;
     } else if (m.role === 'custom') {
       const jobs = backgroundJobsFromCustomMessage(m);

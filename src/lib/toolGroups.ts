@@ -17,14 +17,19 @@ export function groupToolMessages(
   endsTurn: (index: number) => boolean = () => false,
 ): WorkTimelineRow[] {
   const rows: WorkTimelineRow[] = [];
+  let boundary = false;
   const appendWork = (id: string, items: WorkItem[]) => {
     const previous = rows.at(-1);
-    if (previous?.kind === 'work') previous.items.push(...items);
+    if (!boundary && previous?.kind === 'work') previous.items.push(...items);
     else rows.push({ id, kind: 'work', items });
+    boundary = false;
   };
 
   messages.forEach((message, index) => {
     if (message.role !== 'assistant') {
+      // Even an empty/attachment-only user entry is a real turn boundary.
+      // Keep group identity stable when an older page is prepended.
+      if (message.role === 'user') boundary = true;
       if (hasRenderableContent(message)) rows.push({ id: message.id, kind: 'message', message });
     } else {
       const hasThought = !!message.thinking?.trim() || !!message.isThinking;

@@ -2,6 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { computeSessionDiffs } from '../../lib/sessionDiff';
+import { mapHistoryToMessages } from '../../lib/messages';
 import { createDeferredSessionDiffs } from './createDeferredSessionDiffs';
 import type { ChatMessage } from '../../types';
 
@@ -76,4 +77,51 @@ it('cancels obsolete work and never shows another session\'s diff', () => {
   setMessages(history());
   dispose!();
   expect(jobs.size).toBe(0);
+});
+
+it('uses older diff inputs for full-session summaries and absolute visible turn numbers', async () => {
+  const prefix: ChatMessage[] = [
+    { id: 'u1', role: 'user', content: '' },
+    { id: 'a1', role: 'assistant', content: '', tools: [
+      { id: 'r1', name: 'read', status: 'success', output: 'old', args: { path: 'x.txt' } },
+    ] },
+  ];
+  const visible: ChatMessage[] = [
+    { id: 'u2', role: 'user', content: '' },
+    { id: 'a2', role: 'assistant', content: '', tools: [
+      { id: 'w2', name: 'write', status: 'success', args: { path: 'x.txt', content: 'new' } },
+    ] },
+  ];
+  const diffs = createRoot(rootDispose => {
+    dispose = rootDispose;
+    return createDeferredSessionDiffs({ messages: visible, sessionKey: () => 'paged', ready: () => true, prefix: () => prefix });
+  });
+  flush();
+  expect(diffs.pending()).toBe(false);
+  expect(diffs.diffs().turnOf).toEqual([2, 2]);
+  expect(diffs.diffs().session.files[0]).toMatchObject({ path: 'x.txt', added: 1, deleted: 1 });
+  expect([...diffs.diffs().turns.keys()]).toEqual([2]);
+});
+
+it('replays reads and writes across a page boundary exactly like a full transcript', () => {
+  const raw = [
+    { role: 'user', id: 'old-u', content: 'Read it' },
+    { role: 'assistant', id: 'old-a', content: [{ type: 'toolCall', id: 'r', name: 'read', arguments: { path: 'f' } }] },
+    { role: 'toolResult', toolCallId: 'r', content: [{ type: 'text', text: 'one\nold' }] },
+    { role: 'user', id: 'new-u', content: 'Write it' },
+    { role: 'assistant', id: 'new-a', content: [{ type: 'toolCall', id: 'w', name: 'write', arguments: { path: 'f', content: 'one\nnew' } }] },
+    { role: 'toolResult', toolCallId: 'w', content: 'Wrote it' },
+  ];
+  const prefix = mapHistoryToMessages(raw.slice(0, 3));
+  const visible = mapHistoryToMessages(raw.slice(3));
+  const state = createRoot(cleanup => {
+    dispose = cleanup;
+    return createDeferredSessionDiffs({ messages: visible, prefix: () => prefix, sessionKey: () => 'replay', ready: () => true });
+  });
+  flush();
+  const full = computeSessionDiffs(mapHistoryToMessages(raw));
+  expect(state.diffs().session).toEqual(full.session);
+  expect(state.diffs().turns).toEqual(full.turns);
+  expect(state.diffs().turnOf).toEqual([2, 2]);
+  expect(state.diffs().session).toMatchObject({ added: 1, deleted: 1 });
 });

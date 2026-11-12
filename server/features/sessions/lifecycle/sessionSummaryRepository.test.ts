@@ -83,7 +83,7 @@ describe("owned session list metadata", () => {
     const manager = {
       getSessionId: () => "one", getSessionFile: () => summary.path, getCwd: () => summary.cwd,
       getHeader: () => ({ type: "session", id: "one", cwd: summary.cwd, timestamp: created }),
-      getEntries: entries, appendCustomEntry: () => undefined, buildSessionContext: () => ({ messages: [] }),
+      getEntries: entries, getBranch: entries, appendCustomEntry: () => undefined, buildSessionContext: () => ({ messages: [] }),
     };
     indexLoadedSession(manager, repository);
     entries.mockClear();

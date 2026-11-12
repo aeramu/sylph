@@ -33,7 +33,7 @@ export interface ToolCall {
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant' | 'notification' | 'background-job';
+  role: 'user' | 'assistant' | 'notification' | 'background-job' | 'compaction';
   content: string;
   rawContent?: string;
   structuredThinking?: string;

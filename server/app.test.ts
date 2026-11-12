@@ -91,6 +91,42 @@ describe("HTTP application", () => {
     expect((await fetch(`${baseUrl}/api/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" })).status).toBe(200);
   });
 
+  it("compresses large API responses through the app middleware", async () => {
+    const name = "Compression test ".repeat(200).trim();
+    const res = await fetch(`${baseUrl}/api/projects`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept-Encoding": "gzip" },
+      body: JSON.stringify({ name, directories: [] }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    expect(res.headers.get("vary")).toContain("Accept-Encoding");
+    const project = await res.json() as { id: string; name: string };
+    expect(project.name).toBe(name);
+    expect((await fetch(`${baseUrl}/api/projects/${project.id}`, { method: "DELETE" })).status).toBe(200);
+  });
+
+  it("keeps the real event stream uncompressed and immediately readable", async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${baseUrl}/api/stream`, {
+        headers: { "Accept-Encoding": "gzip, br" }, signal: controller.signal,
+      });
+      expect(res.headers.get("content-encoding")).toBeNull();
+      const reader = res.body!.getReader();
+      try {
+        const event = await reader.read();
+        expect(new TextDecoder().decode(event.value)).toContain("connection_established");
+      } finally {
+        await reader.cancel();
+      }
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+    }
+  });
+
   it("requires a project name when no directories are provided", async () => {
     const response = await fetch(`${baseUrl}/api/projects`, {
       method: "POST",

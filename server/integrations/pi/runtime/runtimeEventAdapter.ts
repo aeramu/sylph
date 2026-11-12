@@ -6,6 +6,7 @@ import { syncSessionModelMetadata } from "./modelMetadata.ts";
 import { recordSessionMessage, recordSessionName } from "../../../features/sessions/lifecycle/sessionSummaryService.ts";
 import { noteManagedSessionFile } from "../sessionSummaryIndex.ts";
 import { consumePendingUserMessage } from "./pendingUserMessages.ts";
+import { latestCompactionMessage } from "../../../features/sessions/lifecycle/sessionTranscript.ts";
 import type { SessionRuntimeEvents } from "./sessionRuntimeTypes.ts";
 
 const CONTEXT_EVENT_TYPES = new Set(["message_end", "agent_end", "compaction_end"]);
@@ -52,6 +53,9 @@ export function subscribeRuntimeEvents(
       }).catch((error: unknown) => console.warn("[models] Session metadata sync failed:", error));
     }
     const projected = projectRuntimeEvent(event, runtime.session);
+    if (event.type === "compaction_end" && event.result && !event.aborted) {
+      projected.compactionMessage = latestCompactionMessage(sessionManager);
+    }
     // Keep the list projection current using the event already in memory.
     // Never walk the conversation or reopen its JSONL file on live updates.
     try {

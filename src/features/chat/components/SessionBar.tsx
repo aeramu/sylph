@@ -1,13 +1,13 @@
 import { Show } from 'solid-js';
 import type { ProjectInfo } from '../../../types';
-import type { DiffSummary } from '../../../lib/sessionDiff';
+import type { ChangeSummary } from '../../../../shared/sessionChanges.ts';
 import DiffStats from '../../changes/DiffStats';
 import type { SessionBindingInfo } from '../api';
 
 export default function SessionBar(props: {
   project?: ProjectInfo;
   binding?: SessionBindingInfo | null;
-  diff: DiffSummary;
+  diff: ChangeSummary;
   diffPending?: boolean;
   canAddFolder: boolean;
   onRestore: () => void;

@@ -1,9 +1,9 @@
-import { createSignal, createEffect, Show, onCleanup, onMount, on, untrack } from 'solid-js';
-import { createStore, produce } from 'solid-js/store';
+import { createSignal, createEffect, createMemo, Show, onCleanup, onMount, on, untrack } from 'solid-js';
+import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
 import type { Attachment, ChatMessage, CommandInfo, ContextInfo, ExtWidget, PermissionMode, ProjectInfo, ReviewCommentAttachment } from '../../types';
 import { applyAgentEvent } from '../../lib/chatEvents';
 import { trackSessionEvent, setSessionStatus, sessionStatuses } from '../../lib/sessionStatus';
-import { mapSessionSnapshotMessages } from '../../lib/messages';
+import { mapHistoryToMessages, mapSessionSnapshotMessages } from '../../lib/messages';
 import { emptyDiffSummary } from '../../lib/sessionDiff';
 import { getChatDraft, setChatDraft } from '../../lib/chatDraft';
 import './ChatInterface.css';
@@ -11,7 +11,7 @@ import Composer, { type ComposerApi } from '../composer/Composer';
 import ChatHeader from './components/ChatHeader';
 import MessageTimeline from './components/MessageTimeline';
 import { createChatScroll } from './createChatScroll';
-import { createDeferredSessionDiffs } from './createDeferredSessionDiffs';
+import { createSessionChanges } from './createSessionChanges';
 import NewChatSetup from './components/NewChatSetup';
 import SessionBar from './components/SessionBar';
 import ExtensionUiHost from './components/ExtensionUiHost';
@@ -30,9 +30,10 @@ import { createId } from '../../lib/id';
 import { ApiError } from '../../lib/api';
 import {
   abortSession, acknowledgeArtifact, listCommands, listProjects, recreateWorktree,
-  removeWorktree, respondToUi, sendChat, setSessionPermissionMode, type SessionBindingInfo,
+  removeWorktree, respondToUi, sendChat, setSessionPermissionMode, getOlderHistory, type HistoryPage, type SessionBindingInfo,
 } from './api';
 import { connectSessionStream, PendingSessionEvents, type SessionScopedEvent } from './createSessionStream';
+import { createStreamPresentation } from './createStreamPresentation';
 import { createNewChatSetup } from './createNewChatSetup';
 import { createChatSession } from './createChatSession';
 import { prepareChatSubmission } from './createChatSubmission';
@@ -45,7 +46,8 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   const chatSession = createChatSession({ sessionId: () => props.activeSessionId, projectId: () => props.activeProjectId, messages });
   const { setNewSessionProcessing, isProcessing, draftKey: chatDraftKey, title: defaultSessionTitle } = chatSession;
   const [sessionName, setSessionName] = createSignal<string>();
-  const activeSessionTitle = () => sessionName() || defaultSessionTitle();
+  const [historyTitle, setHistoryTitle] = createSignal<string>();
+  const activeSessionTitle = () => sessionName() || historyTitle() || defaultSessionTitle();
   const [isConnected, setIsConnected] = createSignal(false);
   const [lightboxUrl, setLightboxUrl] = createSignal<string | null>(null);
   const [commandsList, setCommandsList] = createSignal<CommandInfo[]>([]);
@@ -113,6 +115,10 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   const submissionErrors = new Map<string, ChatMessage>();
   const [historyLoading, setHistoryLoading] = createSignal(false);
   const [historyError, setHistoryError] = createSignal('');
+  const [historyPage, setHistoryPage] = createSignal<HistoryPage>();
+  const [olderHistoryLoading, setOlderHistoryLoading] = createSignal(false);
+  const [olderHistoryError, setOlderHistoryError] = createSignal('');
+  let olderHistoryRequest = 0;
   let historyRequest = 0;
   let sessionGeneration = 0;
   const [reviewComments, setReviewComments] = createSignal<ReviewCommentAttachment[]>([]);
@@ -127,10 +133,15 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     }
   });
 
-  // Let history render first; diff reconstruction is secondary work and must
-  // not rerun for every assistant text/thinking delta.
-  const { diffs, pending: diffsPending } = createDeferredSessionDiffs({
-    messages, sessionKey: chatDraftKey, ready: () => !historyLoading() && !historyError(),
+  const changes = createSessionChanges({
+    sessionId: () => props.activeSessionId,
+    ready: () => !historyLoading() && !historyError(),
+  });
+  const diffsPending = changes.pending;
+  const sessionDiff = () => changes.value()?.session ?? emptyDiffSummary();
+  const visibleTurns = createMemo(() => {
+    let turn = historyPage()?.turnOffset ?? 0;
+    return messages.map(message => { if (message.role === 'user') turn++; return turn; });
   });
 
   const savePanelState = (open: boolean, tab = panelTab()) => {
@@ -183,12 +194,12 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   // message closes a turn that changed files. The last message only counts
   // once the turn has actually finished streaming.
   const turnChipFor = (i: number) => {
-    const d = diffs();
-    const turn = d.turnOf[i];
+    const turnOf = visibleTurns();
+    const turn = turnOf[i];
     if (!turn || messages[i].role === 'user') return null;
-    const turnEnds = i === messages.length - 1 ? !isProcessing() : d.turnOf[i + 1] !== turn;
+    const turnEnds = i === messages.length - 1 ? !isProcessing() : turnOf[i + 1] !== turn;
     if (!turnEnds) return null;
-    const summary = d.turns.get(turn);
+    const summary = changes.value()?.turns.find(entry => entry.turn === turn)?.summary;
     if (!summary || summary.files.length === 0) return null;
     return { turn, files: summary.files.length, added: summary.added, deleted: summary.deleted };
   };
@@ -205,6 +216,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   const pendingSessionEvents = new PendingSessionEvents<SessionScopedEvent>();
   const chatHistory = new ChatHistoryController<any>();
   const handledArtifactRequests = new Set<string>();
+  const streamPresentation = createStreamPresentation(deliverSessionEvent);
 
   const fetchProjects = () => {
     listProjects().then((list) => {
@@ -218,7 +230,52 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   let chatDragCounter = 0;
   const [isChatDragOver, setIsChatDragOver] = createSignal(false);
 
-  const chatScroll = createChatScroll();
+  let lastTimelineScrollTop = 0;
+  const chatScroll = createChatScroll({
+    onGeometryChange: area => {
+      lastTimelineScrollTop = area.scrollTop;
+      // A short first page cannot emit an upward scroll event. Keep loading
+      // complete older turns until the viewport is scrollable or history ends.
+      if (area.clientHeight > 0 && area.scrollHeight <= area.clientHeight + 1
+        && historyPage()?.hasMore && !historyError() && !olderHistoryError()) void loadOlderHistory();
+    },
+  });
+
+  const loadOlderHistory = async () => {
+    const id = props.activeSessionId;
+    const cursor = historyPage()?.beforeCursor;
+    if (!id || !cursor || historyLoading() || olderHistoryLoading()) return;
+    const request = ++olderHistoryRequest;
+    setOlderHistoryLoading(true);
+    setOlderHistoryError('');
+    try {
+      const data = await getOlderHistory(id, cursor);
+      if (request !== olderHistoryRequest || id !== props.activeSessionId) return;
+      const existing = new Set(messages.map(message => message.id));
+      const older = mapHistoryToMessages(data.messages).filter(message => !existing.has(message.id));
+      chatScroll.beforePrepend();
+      setMessages(reconcile([...older, ...unwrap(messages)], { key: 'id' }));
+      setHistoryPage(data.page);
+      chatScroll.afterPrepend();
+    } catch (error) {
+      if (request === olderHistoryRequest && id === props.activeSessionId) {
+        setOlderHistoryError(error instanceof Error ? error.message : 'Could not load older messages.');
+      }
+    } finally {
+      if (request === olderHistoryRequest) {
+        setOlderHistoryLoading(false);
+        chatScroll.checkViewport();
+      }
+    }
+  };
+
+  const onTimelineScroll = (event: Event) => {
+    chatScroll.onScroll();
+    const area = event.currentTarget as HTMLDivElement;
+    const movedUp = area.scrollTop < lastTimelineScrollTop;
+    lastTimelineScrollTop = area.scrollTop;
+    if (movedUp && area.scrollTop < 100 && !chatScroll.pinnedToBottom() && !olderHistoryError()) void loadOlderHistory();
+  };
 
   const handleSessionRenamed = (event: Event) => {
     const detail = (event as CustomEvent<{ sessionId?: string; name?: string }>).detail;
@@ -269,10 +326,16 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   createEffect(on(() => [props.activeSessionId, props.newSessionRequest?.id] as const, ([id]) => {
     sessionGeneration++;
     historyRequest++;
+    olderHistoryRequest++;
+    setHistoryPage(undefined);
+    setOlderHistoryLoading(false);
+    setOlderHistoryError('');
+    streamPresentation.cancel();
     chatScroll.switchSession(untrack(chatDraftKey));
     setHistoryLoading(!!id);
     setHistoryError('');
     setSessionName(undefined);
+    setHistoryTitle(undefined);
     if (id && pendingSessionId === id) {
       setNewSessionProcessing(false);
       // We just committed a session we created; it's already streaming, so
@@ -319,6 +382,9 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   };
 
   const fetchHistory = async () => {
+    // Preserve received text even if recovery fails. New events are captured
+    // by chatHistory until the authoritative snapshot has been applied.
+    streamPresentation.flush();
     if (!props.activeSessionId) {
       chatHistory.cancel();
       setMessages([]);
@@ -331,16 +397,21 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     const sessionId = props.activeSessionId;
     const request = ++historyRequest;
     setHistoryLoading(true);
+    olderHistoryRequest++;
+    setOlderHistoryLoading(false);
+    setOlderHistoryError('');
     setHistoryError('');
     try {
       const loaded = await chatHistory.load(sessionId);
       if (!loaded) return;
       const { snapshot: data, events } = loaded;
+      setHistoryPage(data.page);
       const mapped = mapSessionSnapshotMessages(data);
       const sendError = submissionErrors.get(sessionId);
       setMessages(sendError ? [...mapped, sendError] : mapped);
       restoreSessionModel(sessionId, data.modelId, data.thinkingLevel);
       setSessionName(data.name);
+      setHistoryTitle(data.title);
       setContextInfo(data.context || null);
       setSessionBinding(data.binding || null);
       setPermissionMode(data.binding?.permissionMode ?? 'safe');
@@ -395,6 +466,8 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   onCleanup(() => {
     sessionGeneration++;
     historyRequest++;
+    olderHistoryRequest++;
+    streamPresentation.cancel();
     chatHistory.cancel();
     disconnectSessionStream?.();
     window.removeEventListener('sylph:session-renamed', handleSessionRenamed);
@@ -436,10 +509,12 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
         if (!props.activeSessionId) setNewSessionProcessing(processing);
       },
       onTurnComplete: () => {
+        changes.refresh();
         setArtifactRefreshTrigger((value) => value + 1);
         props.onTurnComplete?.();
       },
       onSuccessfulFileMutation: () => {
+        changes.refresh();
         setGitRefreshTrigger((value) => value + 1);
         setArtifactRefreshTrigger((value) => value + 1);
       },
@@ -464,7 +539,9 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     dispatchSessionEvent(event);
   };
 
-  const dispatchSessionEvent = (event: any) => {
+  const dispatchSessionEvent = (event: any) => streamPresentation.push(event);
+
+  function deliverSessionEvent(event: any) {
     if (event.type === 'extension_ui_request') {
       handleUiMethod(event);
     } else if (event.type === 'session_info_changed') {
@@ -472,7 +549,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     } else {
       applyEvent(event);
     }
-  };
+  }
 
   const addNotification = (message: string, type: string = 'info') => {
     setMessages(messages.length, {
@@ -855,7 +932,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
         messages={messages}
         processing={isProcessing()}
         sessionId={props.activeSessionId}
-        onScroll={chatScroll.onScroll}
+        onScroll={onTimelineScroll}
         onImageClick={setLightboxUrl}
         turnChipFor={turnChipFor}
         onOpenTurn={(turn) => openChangesPanel(turn)}
@@ -864,6 +941,10 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
         loading={historyLoading()}
         loadError={historyError()}
         onRetry={() => void fetchHistory()}
+        hasOlder={historyPage()?.hasMore}
+        loadingOlder={olderHistoryLoading()}
+        olderError={olderHistoryError()}
+        onLoadOlder={() => void loadOlderHistory()}
         showJumpToLatest={!historyLoading() && !chatScroll.pinnedToBottom()}
         onJumpToLatest={chatScroll.scrollToBottom}
       />
@@ -880,7 +961,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
               onOpenStartingFolder={() => setShowStartingFolder(true)} onUseWorktree={setUseWorktree} onSelectBranch={selectBaseBranch}
             />
           </Show>
-          <Show when={props.activeSessionId}><SessionBar project={activeProject()} binding={sessionBinding()} diff={diffs().session} diffPending={diffsPending()} canAddFolder={!isProcessing() && !uiRequest() && !questionsRequest()}
+          <Show when={props.activeSessionId}><SessionBar project={activeProject()} binding={sessionBinding()} diff={sessionDiff()} diffPending={diffsPending()} canAddFolder={!isProcessing() && !uiRequest() && !questionsRequest()}
             onRestore={() => void handleWorktreeRestore()} onRemove={() => void handleWorktreeRemove()} onAddFolder={() => setShowAddFolder(true)} onOpenChanges={() => openChangesPanel()}/></Show>
           <Composer
             isConnected={isConnected()} isProcessing={isProcessing()} disabled={historyLoading() || !!historyError() || !preferencesReady() || permissionModeSaving() || !!uiRequest() || !!questionsRequest() || !!sessionBinding()?.worktreeMissing}
@@ -910,8 +991,8 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
       open={panelOpen()} tab={panelTab()} connected={isConnected()} project={activeProject()} projectId={props.activeProjectId}
       sessionId={props.activeSessionId} directoryId={activeDirectory()?.id || sessionBinding()?.directoryId} gitDirectoryId={gitDirectoryId()}
       gitRefreshTrigger={gitRefreshTrigger()} artifactPath={requestedArtifactPath()} artifactRefreshTrigger={artifactRefreshTrigger()}
-      diff={diffTurn() != null ? (diffs().turns.get(diffTurn()!) ?? emptyDiffSummary()) : diffs().session}
-      diffPending={diffsPending()} turnFilter={diffTurn()} onSelectTab={selectPanelTab} onClose={closePanel} onResize={startPanelResize}
+      diff={diffTurn() != null ? (changes.value()?.turns.find(entry => entry.turn === diffTurn())?.summary ?? emptyDiffSummary()) : sessionDiff()}
+      diffPending={diffsPending()} diffError={changes.error()} onRetryDiffs={changes.retry} changesRevision={changes.value()?.revision} turnFilter={diffTurn()} onSelectTab={selectPanelTab} onClose={closePanel} onResize={startPanelResize}
       onGitDirectory={setGitDirectoryId} onClearTurn={() => setDiffTurn(null)} onComment={setReviewRequest}
     />
     </div>

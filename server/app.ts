@@ -1,6 +1,7 @@
 import express, { type RequestHandler } from "express";
 import path from "path";
 import { createApiRouter } from "./platform/http/apiRouter.ts";
+import { createResponseCompression } from "./platform/http/responseCompression.ts";
 
 export interface CreateAppOptions {
   dashboardMiddleware?: RequestHandler;
@@ -13,6 +14,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   // Dashboard proxy commands need the untouched request stream, so this must
   // remain ahead of the JSON parser when the production entry point supplies it.
   if (options.dashboardMiddleware) app.use(options.dashboardMiddleware);
+  app.use(createResponseCompression());
   app.use(express.json({ limit: "25mb" }));
   app.use(createApiRouter());
 

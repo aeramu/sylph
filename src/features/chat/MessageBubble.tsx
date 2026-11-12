@@ -19,11 +19,24 @@ export default function MessageBubble(props: { msg: ChatMessage; sessionId?: str
 
   createEffect(() => {
     void markdown();
-    highlightMarkdownCodeBlocks(contentRef);
+    // Replacing streaming innerHTML discards highlighted nodes. Parse code
+    // only once the response settles, rather than again on every visual tick.
+    if (!props.msg.isStreaming) highlightMarkdownCodeBlocks(contentRef);
   });
 
   if (props.msg.role === 'background-job') {
     return <BackgroundJobCard jobs={props.msg.backgroundJobs ?? []} sessionId={props.sessionId} />;
+  }
+
+  if (props.msg.role === 'compaction') {
+    return (
+      <details class="message-compaction">
+        <summary>Context compacted <span>Earlier messages are preserved</span></summary>
+        <Show when={props.msg.content}>
+          <div class="message-compaction-summary" ref={contentRef} innerHTML={markdown()} />
+        </Show>
+      </details>
+    );
   }
 
   if (props.msg.role === 'notification') {

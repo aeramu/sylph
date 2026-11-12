@@ -11,6 +11,7 @@ export interface SessionHistoryHandle {
   getHeader?(): { type: string; id: string; cwd?: string; timestamp?: string } | null;
   getSessionName?(): string | undefined;
   getEntries(): any[];
+  getBranch(): any[];
   appendCustomEntry(type: string, data: unknown): unknown;
   buildSessionContext(): { messages: any[] };
 }

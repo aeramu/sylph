@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SessionManager } from "../sessionSdk.ts";
+import { addClient, removeClient } from "../../../platform/events/sseHub.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "sylph-summary-events-"));
 vi.mock("../../../config.ts", async (importOriginal) => ({
@@ -20,7 +22,7 @@ describe("event-driven session list metadata", () => {
     const manager = {
       getSessionId: () => "one", getSessionFile: () => history, getCwd: () => root,
       getHeader: () => ({ type: "session", id: "one", cwd: root, timestamp: created }),
-      getEntries: vi.fn(() => []), appendCustomEntry: () => undefined, buildSessionContext: () => ({ messages: [] }),
+      getEntries: vi.fn(() => []), getBranch: () => [], appendCustomEntry: () => undefined, buildSessionContext: () => ({ messages: [] }),
     };
     indexLoadedSession(manager);
     manager.getEntries.mockClear();
@@ -39,4 +41,27 @@ describe("event-driven session list metadata", () => {
     }]);
     expect(fs.readFileSync(history, "utf8")).toBe("history is deliberately unreadable as JSON");
   });
+});
+
+it('broadcasts the persisted compaction marker only for successful compaction', () => {
+  const manager = SessionManager.inMemory('/workspace');
+  const first = manager.appendMessage({ role: 'user', content: 'Original', timestamp: 1 });
+  const id = manager.appendCompaction('Saved summary', first, 100_000);
+  let listener: (event: any) => void = () => {};
+  subscribeRuntimeEvents({ sessionId: 's1', session: {
+    subscribe: (callback: typeof listener) => { listener = callback; return () => {}; },
+  } }, manager, { nextSequence: () => 1 });
+  const payloads: any[] = [];
+  const client = { write: (data: string) => { payloads.push(JSON.parse(data.slice(6))); return true; } };
+  addClient(client as any);
+  try {
+    listener({ type: 'compaction_end', result: { summary: 'Saved summary' }, aborted: false });
+    expect(payloads.at(-1)).toMatchObject({
+      compactionMessage: { id, role: 'compactionSummary', summary: 'Saved summary' },
+    });
+    listener({ type: 'compaction_end', aborted: true });
+    expect(payloads.at(-1)).not.toHaveProperty('compactionMessage');
+  } finally {
+    removeClient(client as any);
+  }
 });

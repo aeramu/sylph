@@ -652,3 +652,19 @@
   margin-left: 0.5rem;
   text-decoration: underline;
 }
+
+.history-pagination {
+  padding: 12px 0 20px;
+  text-align: center;
+  overflow-anchor: none;
+}
+.history-pagination button {
+  border: 1px solid var(--border-color, #444);
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.history-pagination button:disabled { opacity: .6; cursor: wait; }
+.history-pagination [role="alert"] { margin-top: 8px; }

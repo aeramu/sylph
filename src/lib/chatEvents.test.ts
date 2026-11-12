@@ -274,3 +274,26 @@ it('keeps live replies with a reused provider response ID separate', () => {
   expect(messages.map(message => message.content)).toEqual(['Hello', 'Not installed']);
   expect(new Set(messages.map(message => message.id)).size).toBe(2);
 });
+
+describe('compaction events', () => {
+  it('appends a persisted marker once without removing earlier messages', () => {
+    const event = { type: 'compaction_end', aborted: false,
+      compactionMessage: { id: 'compact-1', role: 'compactionSummary', summary: 'Summary' } };
+    const { messages } = run([
+      { type: 'message_start', message: { id: 'old', role: 'user', content: 'Keep me' } },
+      event, event,
+    ]);
+    expect(messages).toHaveLength(2);
+    expect(messages[0].content).toBe('Keep me');
+    expect(messages[1]).toMatchObject({ id: 'compact-1', role: 'compaction', content: 'Summary' });
+  });
+
+  it('does not create markers for failed or aborted compaction', () => {
+    const { messages } = run([
+      { type: 'compaction_end', errorMessage: 'Failed' },
+      { type: 'compaction_end', aborted: true,
+        compactionMessage: { id: 'compact-1', role: 'compactionSummary', summary: 'Summary' } },
+    ]);
+    expect(messages).toHaveLength(0);
+  });
+});

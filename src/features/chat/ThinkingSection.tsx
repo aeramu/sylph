@@ -1,4 +1,4 @@
-import { createSignal, createEffect, Show } from 'solid-js';
+import { createSignal, createEffect, createMemo, Show } from 'solid-js';
 import { renderMarkdown } from '../../lib/markdown';
 import { highlightMarkdownCodeBlocks } from '../../lib/codeHighlight';
 import DisclosureChevron from '../../shared/ui/DisclosureChevron';
@@ -17,16 +17,19 @@ export default function ThinkingSection(p: { text: string; active: boolean }) {
     wasActive = p.active;
   });
 
-  // The thinking panel has its own bounded scroll area (max-height), so the
-  // outer messages-area can't follow its growth. While actively thinking,
-  // keep its inner view pinned to the latest token.
-  createEffect(() => {
-    void p.text;
-    highlightMarkdownCodeBlocks(contentRef);
+  const text = createMemo(() => p.text);
+  const markdown = createMemo(() => expanded()
+    ? renderMarkdown(text(), { processThinkingTags: false }) : '');
 
-    if (p.text && p.active && contentRef) {
-      // Track p.text for reactivity; keep the bounded panel pinned to its
-      // latest line as thinking streams in.
+  // Closed reasoning needs no parsing or layout work. Active reasoning is
+  // rendered at the stream presentation cadence, without syntax parsing.
+  createEffect(() => {
+    if (!expanded()) return;
+    void markdown();
+    if (!p.active) highlightMarkdownCodeBlocks(contentRef);
+
+    // The panel has its own bounded scroll area; follow its latest text.
+    if (text() && p.active && contentRef) {
       contentRef.scrollTop = contentRef.scrollHeight;
     }
   });
@@ -40,7 +43,7 @@ export default function ThinkingSection(p: { text: string; active: boolean }) {
         <div
           ref={contentRef}
           class={`thinking-content ${p.active ? 'active' : ''}`}
-          innerHTML={renderMarkdown(p.text, { processThinkingTags: false })}
+          innerHTML={markdown()}
         />
       </Show>
     </div>
