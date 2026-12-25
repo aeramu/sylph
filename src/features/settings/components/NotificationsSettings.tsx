@@ -75,10 +75,12 @@ export default function NotificationsSettings() {
           }>
             <div class="settings-provider-actions">
               <Show when={!state().enabled} fallback={
-                <Show when={pushSupported() && !push()}>
-                  <button class="settings-provider-button primary" disabled={busy()} onClick={enable}>Enable push</button>
-                </Show>
-                <button class="settings-provider-button" disabled={busy()} onClick={disable}>Turn off</button>
+                <>
+                  <Show when={pushSupported() && !push()}>
+                    <button class="settings-provider-button primary" disabled={busy()} onClick={enable}>Enable push</button>
+                  </Show>
+                  <button class="settings-provider-button" disabled={busy()} onClick={disable}>Turn off</button>
+                </>
               }>
                 <button class="settings-provider-button primary" disabled={busy()} onClick={() => void enable()}>
                   {busy() ? 'Requesting…' : 'Enable notifications'}

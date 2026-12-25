@@ -30,7 +30,8 @@ it('persists opt-in and signs encrypted notifications without connected pages', 
   await restarted.publish({ sessionId, type: 'agent_end' });
   expect(send).toHaveBeenCalledTimes(1);
   const [target, payload, options] = send.mock.calls[0];
-  expect(JSON.parse(String(payload))).toMatchObject({ sessionId, title: 'Sylph hit a problem' });
+  if (typeof payload !== 'string') throw new Error('Expected a JSON notification payload');
+  expect(JSON.parse(payload)).toMatchObject({ sessionId, title: 'Sylph hit a problem' });
   const request = generateRequestDetails(target, payload, options);
   expect(request.body?.toString()).not.toContain('Sylph');
   expect(request.headers.Authorization).toBeTruthy();
