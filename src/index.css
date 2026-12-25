@@ -230,12 +230,6 @@ body {
     min-width: 0;
   }
 
-  /* Un-position the indicator so its popover anchors to the input area
-     (the nearest positioned ancestor) instead of the ring button, which
-     sits too close to the screen edge to fit the popover. */
-  .context-indicator {
-    position: static;
-  }
 }
 
 /* Native controls do not inherit the page font by default. Preserve local

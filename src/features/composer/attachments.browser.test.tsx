@@ -96,6 +96,7 @@ it('attaches via the picker, paste, and drop, removes chips, and submits file-on
   await expect.element(page.getByText('archive.zip', { exact: true })).toBeInTheDocument();
   await userEvent.click(page.getByRole('button', { name: 'Remove paste.txt' }));
   await expect.element(page.getByText('paste.txt', { exact: true })).not.toBeInTheDocument();
+  document.querySelector<HTMLTextAreaElement>('.input-field')!.focus();
   await userEvent.click(page.getByRole('button', { name: 'Send message' }));
   expect(submitted.map((file) => file.name)).toEqual(['picked.pdf', 'archive.zip']);
   await expect.element(page.getByText('picked.pdf', { exact: true })).not.toBeInTheDocument();

@@ -38,10 +38,10 @@ export async function getSessionDetail(sessionId: string, recentHistory = false)
     const interrupted = reconstructInterruptedQuestion(sessionId, runtime.session);
     if (interrupted) pendingUiRequests.push(interrupted);
   }
-  // Clone live state before reading eventSeq. These operations are synchronous,
-  // so the returned sequence describes exactly this snapshot; later events are
-  // captured and replayed by the client's history buffer without gaps.
-  const messages = structuredClone(readSessionTranscript(runtime.session.sessionManager, runtime.session.messages));
+  // Select before cloning. Stay synchronous through eventSeq so the snapshot
+  // and its replay boundary describe the same instant.
+  const messages = readSessionTranscript(runtime.session.sessionManager, runtime.session.messages);
+  const history = structuredClone(recentHistory ? paginateSessionHistory(messages, sessionId) : { messages });
   const streamingMessage = runtime.session.state?.streamingMessage
     ? structuredClone(runtime.session.state.streamingMessage)
     : undefined;
@@ -50,7 +50,7 @@ export async function getSessionDetail(sessionId: string, recentHistory = false)
   const activeToolCallIds = pendingToolCalls instanceof Set ? [...pendingToolCalls] : [];
   const eventSeq = getSessionEventSequence(sessionId);
   return {
-    ...(recentHistory ? paginateSessionHistory(messages, sessionId) : { messages }), eventSeq,
+    ...history, eventSeq,
     thinkingLevel: runtime.session.thinkingLevel,
     modelId: runtime.session.model ? `${runtime.session.model.provider}/${runtime.session.model.id}` : undefined,
     name: runtime.session.sessionManager?.getSessionName?.(), title: sessionHistoryTitle(messages), isStreaming: !!runtime.session.isStreaming, pendingUiRequests,

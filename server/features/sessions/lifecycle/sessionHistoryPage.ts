@@ -21,26 +21,44 @@ export function sessionHistoryTitle(messages: readonly HistoryMessage[]): string
 const MAX_TURNS = 10;
 const TARGET_BYTES = 256 * 1024;
 
-function fingerprint(messages: readonly HistoryMessage[], index: number): string {
-  return createHash("sha256").update(JSON.stringify(messages.slice(0, index + 1))).digest("base64url");
+// Entry IDs commit to their parent chain in Pi's immutable session tree.
+// Keep the index private: neither IDs nor cached arrays go on the wire.
+interface HistoryIndex { entries: readonly string[]; starts: number[]; sizes: Map<number, number> }
+const indexes = new WeakMap<readonly HistoryMessage[], HistoryIndex>();
+export function registerHistoryEntries(messages: readonly HistoryMessage[], entries: readonly string[]) {
+  const starts = [0];
+  for (let i = 1; i < messages.length; i++) if (messages[i].role === 'user') starts.push(i);
+  indexes.set(messages, { entries, starts, sizes: new Map() });
 }
 
-function cursorAt(messages: readonly HistoryMessage[], index: number): string {
-  return Buffer.from(JSON.stringify({ v: 1, index, key: fingerprint(messages, index) })).toString("base64url");
+function boundary(messages: readonly HistoryMessage[], index: number, sessionId: string) {
+  const entries = indexes.get(messages)?.entries;
+  const hash = createHash('sha256').update(sessionId).update(':');
+  if (entries?.[index]) return hash.update(entries[index]).digest('base64url');
+  // Legacy adapters lack entry IDs. Hash only their identity metadata, not
+  // attachments or tool output. Anonymous messages have no other identity.
+  for (let i = 0; i <= index; i++) {
+    const m = messages[i];
+    const id = entries?.[i] ?? m.clientMessageId ?? m.id ?? m.timestamp ?? m.toolCallId;
+    hash.update(JSON.stringify(id == null ? m : [m.role, id]));
+  }
+  return hash.digest('base64url');
 }
 
-export function historyEndIndex(messages: readonly HistoryMessage[], before?: string): number {
+function cursorAt(messages: readonly HistoryMessage[], index: number, sessionId: string): string {
+  return Buffer.from(JSON.stringify({ v: 2, index, key: boundary(messages, index, sessionId) })).toString('base64url');
+}
+
+function historyEndIndex(messages: readonly HistoryMessage[], sessionId: string, before?: string): number {
   if (!before) return messages.length;
   try {
-    if (before.length > 512) throw new Error("Invalid cursor");
-    const cursor = JSON.parse(Buffer.from(before, "base64url").toString());
-    if (cursor.v !== 1 || !Number.isInteger(cursor.index) || cursor.index <= 0 || cursor.index >= messages.length
-      || messages[cursor.index]?.role !== "user" || cursor.key !== fingerprint(messages, cursor.index)) {
-      throw new Error("History changed");
-    }
+    if (before.length > 512) throw new Error();
+    const cursor = JSON.parse(Buffer.from(before, 'base64url').toString());
+    if (cursor.v !== 2 || !Number.isInteger(cursor.index) || cursor.index <= 0 || cursor.index >= messages.length
+      || messages[cursor.index]?.role !== 'user' || cursor.key !== boundary(messages, cursor.index, sessionId)) throw new Error();
     return cursor.index;
   } catch {
-    conflict("Session history changed. Reopen the session to load older messages.");
+    conflict('Session history changed. Reopen the session to load older messages.');
   }
 }
 
@@ -54,27 +72,35 @@ export function identifyHistoryMessage(message: HistoryMessage, index: number, s
 }
 
 export function paginateSessionHistory(messages: readonly HistoryMessage[], sessionId: string, options: HistoryPageOptions = {}) {
-  const end = historyEndIndex(messages, options.before);
-  const starts = [0, ...messages.flatMap((message, index) => message.role === "user" && index > 0 && index < end ? [index] : [])];
-  let start = end;
-  let bytes = 0;
-  let turns = 0;
-  for (let position = starts.length - 1; position >= 0; position--) {
-    const candidate = starts[position];
-    if (candidate >= start) continue;
-    const size = Buffer.byteLength(JSON.stringify(messages.slice(candidate, start)));
-    if (turns && (turns >= (options.maxTurns ?? MAX_TURNS) || bytes + size > (options.targetBytes ?? TARGET_BYTES))) break;
+  const end = historyEndIndex(messages, sessionId, options.before);
+  // Plain arrays in legacy adapters may be mutable; cache only registered projections.
+  const index = indexes.get(messages);
+  const starts = index?.starts ?? [0, ...messages.flatMap((m, i) => m.role === 'user' && i > 0 ? [i] : [])];
+  let low = 0, high = starts.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (starts[mid] < end) low = mid + 1;
+    else high = mid;
+  }
+  let position = low;
+  let start = end, bytes = 0;
+  while (position > 0 && low - position < Math.max(1, options.maxTurns ?? MAX_TURNS)) {
+    const candidate = starts[position - 1];
+    const size = index?.sizes.get(candidate) ?? Buffer.byteLength(JSON.stringify(messages.slice(candidate, start)));
+    index?.sizes.set(candidate, size);
+    if (position < low && bytes + size > (options.targetBytes ?? TARGET_BYTES)) break;
     bytes += size;
     start = candidate;
-    turns++;
+    position--;
+    if (bytes >= (options.targetBytes ?? TARGET_BYTES)) break;
   }
   return {
     messages: messages.slice(start, end).map((message, offset) => identifyHistoryMessage(message, start + offset, sessionId)),
     page: {
       hasMore: start > 0,
-      beforeCursor: start > 0 ? cursorAt(messages, start) : undefined,
+      beforeCursor: start > 0 ? cursorAt(messages, start, sessionId) : undefined,
       startIndex: start,
-      turnOffset: messages.slice(0, start).filter(message => message.role === "user").length,
+      turnOffset: Math.max(0, position - Number(messages[0]?.role !== "user")),
     },
   };
 }

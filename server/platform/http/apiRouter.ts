@@ -1,3 +1,4 @@
+import { registerPushRoutes } from '../../features/notifications/pushRoutes.ts';
 import express from "express";
 import { registerAttachmentRoutes } from '../../features/attachments/attachmentRoutes.ts';
 import { registerArtifactRoutes } from "../../features/artifacts/artifactRoutes.ts";
@@ -23,6 +24,7 @@ export function createApiRouter(): express.Router {
   registerSettingsRoutes(router);
   registerAuthRoutes(router);
   registerStreamRoutes(router);
+  registerPushRoutes(router);
   registerProjectRoutes(router);
   registerFilesystemRoutes(router);
   registerArtifactRoutes(router);

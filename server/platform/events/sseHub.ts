@@ -1,3 +1,4 @@
+import { pushService } from './pushService.ts';
 import type express from "express";
 
 const MAX_QUEUED_BYTES = 1024 * 1024;
@@ -47,6 +48,7 @@ function flush(client: express.Response): void {
 }
 
 export function broadcast(payload: any) {
+  void pushService.publish(payload).catch(() => console.warn('[push] Delivery failed'));
   const data = `data: ${JSON.stringify(payload)}\n\n`;
   const bytes = Buffer.byteLength(data);
   for (const [client, state] of clients) {

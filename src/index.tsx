@@ -1,6 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web'
 import './index.css'
+import { restorePush } from './lib/browserNotifications'
 import App from './app/App.tsx'
 
 const root = document.getElementById('root')
@@ -16,7 +17,7 @@ if ('serviceWorker' in navigator) {
 
   window.addEventListener('load', () => {
     if (import.meta.env.PROD) {
-      navigator.serviceWorker.register('/sw.js').catch((error) => {
+      navigator.serviceWorker.register('/sw.js').then(restorePush).catch((error) => {
         console.warn('Service worker registration failed:', error)
       })
     } else {

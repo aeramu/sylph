@@ -1,19 +1,20 @@
 import { createSignal, createEffect, createMemo, Show, onCleanup, onMount, on, untrack } from 'solid-js';
-import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
+import { createStore, produce } from 'solid-js/store';
 import type { Attachment, ChatMessage, CommandInfo, ContextInfo, ExtWidget, PermissionMode, ProjectInfo, ReviewCommentAttachment } from '../../types';
 import { applyAgentEvent } from '../../lib/chatEvents';
-import { trackSessionEvent, setSessionStatus, sessionStatuses } from '../../lib/sessionStatus';
-import { mapHistoryToMessages, mapSessionSnapshotMessages } from '../../lib/messages';
+import { setSessionStatus, sessionStatuses } from '../../lib/sessionStatus';
 import { emptyDiffSummary } from '../../lib/sessionDiff';
 import { getChatDraft, setChatDraft } from '../../lib/chatDraft';
 import './ChatInterface.css';
 import Composer, { type ComposerApi } from '../composer/Composer';
+import ImageViewer from '../../shared/ui/ImageViewer';
 import ChatHeader from './components/ChatHeader';
 import MessageTimeline from './components/MessageTimeline';
-import { createChatScroll } from './createChatScroll';
+import { createConversationHistory } from './createConversationHistory';
 import { createSessionChanges } from './createSessionChanges';
 import NewChatSetup from './components/NewChatSetup';
 import SessionBar from './components/SessionBar';
+import { createMobileLayout } from '../../lib/mobileLayout';
 import ExtensionUiHost from './components/ExtensionUiHost';
 import ChatRightPanel from './components/ChatRightPanel';
 import AddSessionFolderModal from './components/AddSessionFolderModal';
@@ -30,25 +31,22 @@ import { createId } from '../../lib/id';
 import { ApiError } from '../../lib/api';
 import {
   abortSession, acknowledgeArtifact, listCommands, listProjects, recreateWorktree,
-  removeWorktree, respondToUi, sendChat, setSessionPermissionMode, getOlderHistory, type HistoryPage, type SessionBindingInfo,
+  removeWorktree, respondToUi, sendChat, setSessionPermissionMode, type SessionSnapshot, type SessionBindingInfo,
 } from './api';
-import { connectSessionStream, PendingSessionEvents, type SessionScopedEvent } from './createSessionStream';
-import { createStreamPresentation } from './createStreamPresentation';
+import { createConversationStream } from './createConversationStream';
 import { createNewChatSetup } from './createNewChatSetup';
 import { createChatSession } from './createChatSession';
 import { prepareChatSubmission } from './createChatSubmission';
-import { ChatHistoryController } from './createChatHistory';
 import { addReviewComment, formatReviewComments, getReviewComments, removeReviewComments } from '../../lib/reviewComments';
-import { notificationForSessionEvent, showBrowserNotification } from '../../lib/browserNotifications';
 
 export default function ChatInterface(props: { activeSessionId?: string, activeProjectId?: string, onSelectProject?: (id?: string) => void, onLogin: (provider?: string) => void, newSessionRequest?: { id: number; standalonePath?: string }, onSessionCreated: (id: string, projectId?: string, firstMessage?: string, meta?: { workspaceKind?: 'directories' | 'scratch'; directoryId?: string; branch?: string; worktree?: boolean }) => void, onTurnComplete?: () => void, onSessionRemoved?: (id: string) => void, projectRefreshTrigger?: number }) {
+  const mobile = createMobileLayout();
   const [messages, setMessages] = createStore<ChatMessage[]>([]);
   const chatSession = createChatSession({ sessionId: () => props.activeSessionId, projectId: () => props.activeProjectId, messages });
   const { setNewSessionProcessing, isProcessing, draftKey: chatDraftKey, title: defaultSessionTitle } = chatSession;
   const [sessionName, setSessionName] = createSignal<string>();
   const [historyTitle, setHistoryTitle] = createSignal<string>();
   const activeSessionTitle = () => sessionName() || historyTitle() || defaultSessionTitle();
-  const [isConnected, setIsConnected] = createSignal(false);
   const [lightboxUrl, setLightboxUrl] = createSignal<string | null>(null);
   const [commandsList, setCommandsList] = createSignal<CommandInfo[]>([]);
   const [projects, setProjects] = createSignal<ProjectInfo[]>([]);
@@ -113,13 +111,19 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   const [gitDirectoryId, setGitDirectoryId] = createSignal('');
   const [reviewRequest, setReviewRequest] = createSignal<ReviewCommentRequest>();
   const submissionErrors = new Map<string, ChatMessage>();
-  const [historyLoading, setHistoryLoading] = createSignal(false);
-  const [historyError, setHistoryError] = createSignal('');
-  const [historyPage, setHistoryPage] = createSignal<HistoryPage>();
-  const [olderHistoryLoading, setOlderHistoryLoading] = createSignal(false);
-  const [olderHistoryError, setOlderHistoryError] = createSignal('');
-  let olderHistoryRequest = 0;
-  let historyRequest = 0;
+  const history = createConversationHistory({
+    sessionId: () => props.activeSessionId, messages, setMessages,
+    sendError: id => submissionErrors.get(id), restore: restoreSnapshot,
+    flush: () => stream.flush(), dispatch: event => stream.push(event),
+  });
+  const { historyLoading, historyError, historyPage, olderHistoryLoading, olderHistoryError,
+    fetchHistory, chatScroll, onTimelineScroll, loadOlderHistory } = history;
+  const stream = createConversationStream({
+    sessionId: () => props.activeSessionId, title: activeSessionTitle,
+    reconnect: () => void fetchHistory(), capture: history.capture,
+    deliver: event => { history.observe(event); deliverSessionEvent(event); },
+  });
+  const { pendingSessionEvents, isConnected, push: dispatchSessionEvent } = stream;
   let sessionGeneration = 0;
   const [reviewComments, setReviewComments] = createSignal<ReviewCommentAttachment[]>([]);
   // null = whole session; a number filters the Changes tab to that turn.
@@ -213,10 +217,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   // True from submitting a prompt with no active session until that session
   // commits (or the request fails). Buffering is gated on it so an idle
   // new-chat screen doesn't accumulate events from unrelated sessions.
-  const pendingSessionEvents = new PendingSessionEvents<SessionScopedEvent>();
-  const chatHistory = new ChatHistoryController<any>();
   const handledArtifactRequests = new Set<string>();
-  const streamPresentation = createStreamPresentation(deliverSessionEvent);
 
   const fetchProjects = () => {
     listProjects().then((list) => {
@@ -226,56 +227,8 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     });
   };
 
-  let disconnectSessionStream: (() => void) | undefined;
   let chatDragCounter = 0;
   const [isChatDragOver, setIsChatDragOver] = createSignal(false);
-
-  let lastTimelineScrollTop = 0;
-  const chatScroll = createChatScroll({
-    onGeometryChange: area => {
-      lastTimelineScrollTop = area.scrollTop;
-      // A short first page cannot emit an upward scroll event. Keep loading
-      // complete older turns until the viewport is scrollable or history ends.
-      if (area.clientHeight > 0 && area.scrollHeight <= area.clientHeight + 1
-        && historyPage()?.hasMore && !historyError() && !olderHistoryError()) void loadOlderHistory();
-    },
-  });
-
-  const loadOlderHistory = async () => {
-    const id = props.activeSessionId;
-    const cursor = historyPage()?.beforeCursor;
-    if (!id || !cursor || historyLoading() || olderHistoryLoading()) return;
-    const request = ++olderHistoryRequest;
-    setOlderHistoryLoading(true);
-    setOlderHistoryError('');
-    try {
-      const data = await getOlderHistory(id, cursor);
-      if (request !== olderHistoryRequest || id !== props.activeSessionId) return;
-      const existing = new Set(messages.map(message => message.id));
-      const older = mapHistoryToMessages(data.messages).filter(message => !existing.has(message.id));
-      chatScroll.beforePrepend();
-      setMessages(reconcile([...older, ...unwrap(messages)], { key: 'id' }));
-      setHistoryPage(data.page);
-      chatScroll.afterPrepend();
-    } catch (error) {
-      if (request === olderHistoryRequest && id === props.activeSessionId) {
-        setOlderHistoryError(error instanceof Error ? error.message : 'Could not load older messages.');
-      }
-    } finally {
-      if (request === olderHistoryRequest) {
-        setOlderHistoryLoading(false);
-        chatScroll.checkViewport();
-      }
-    }
-  };
-
-  const onTimelineScroll = (event: Event) => {
-    chatScroll.onScroll();
-    const area = event.currentTarget as HTMLDivElement;
-    const movedUp = area.scrollTop < lastTimelineScrollTop;
-    lastTimelineScrollTop = area.scrollTop;
-    if (movedUp && area.scrollTop < 100 && !chatScroll.pinnedToBottom() && !olderHistoryError()) void loadOlderHistory();
-  };
 
   const handleSessionRenamed = (event: Event) => {
     const detail = (event as CustomEvent<{ sessionId?: string; name?: string }>).detail;
@@ -285,7 +238,6 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
   onMount(() => {
     loadModels().catch(console.error);
     fetchCommands();
-    connectSSE();
     window.addEventListener('sylph:session-renamed', handleSessionRenamed);
   });
 
@@ -325,15 +277,8 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
 
   createEffect(on(() => [props.activeSessionId, props.newSessionRequest?.id] as const, ([id]) => {
     sessionGeneration++;
-    historyRequest++;
-    olderHistoryRequest++;
-    setHistoryPage(undefined);
-    setOlderHistoryLoading(false);
-    setOlderHistoryError('');
-    streamPresentation.cancel();
-    chatScroll.switchSession(untrack(chatDraftKey));
-    setHistoryLoading(!!id);
-    setHistoryError('');
+    stream.cancel();
+    history.reset(untrack(chatDraftKey));
     setSessionName(undefined);
     setHistoryTitle(undefined);
     if (id && pendingSessionId === id) {
@@ -343,8 +288,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
       // this session's events: while /api/chat was in flight, other sessions
       // may have streamed into the buffer too.
       pendingSessionId = null;
-      setHistoryLoading(false);
-      chatScroll.historyReady();
+      history.ready();
       for (const event of pendingSessionEvents.commit(id)) dispatchSessionEvent(event);
       return;
     }
@@ -381,124 +325,54 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     }
   };
 
-  const fetchHistory = async () => {
-    // Preserve received text even if recovery fails. New events are captured
-    // by chatHistory until the authoritative snapshot has been applied.
-    streamPresentation.flush();
-    if (!props.activeSessionId) {
-      chatHistory.cancel();
-      setMessages([]);
-      setUiRequest(null);
-      setQuestionsRequest(null);
-      setHistoryLoading(false);
-      chatScroll.historyReady();
-      return;
+  function restoreSnapshot(sessionId: string, data: SessionSnapshot) {
+    restoreSessionModel(sessionId, data.modelId, data.thinkingLevel);
+    setSessionName(data.name);
+    setHistoryTitle(data.title);
+    setContextInfo(data.context || null);
+    setSessionBinding(data.binding || null);
+    setPermissionMode(data.binding?.permissionMode ?? 'safe');
+    if (data.binding?.directoryId) setSelectedDirectoryId(data.binding.directoryId);
+    // Replace extension statuses with the snapshot's. Their live SSE
+    // broadcasts are one-shot: any fired while this session wasn't active
+    // (background turn, other tab) were dropped by the session gate, so the
+    // server-side map is the authority here.
+    setStatusEntries(produce((s) => {
+      for (const k of Object.keys(s)) delete s[k];
+      for (const [k, v] of Object.entries(data.statuses || {})) s[k] = v as string;
+    }));
+    // Sync the sidebar badge with the snapshot: a session opened mid-turn
+    // or blocked on a dialog gets its indicator back (e.g. after a server
+    // restart wiped the live status), and stale live badges get cleared.
+    // Error badges are left alone — only the SSE stream knows about those.
+    if (data.isStreaming) {
+      setSessionStatus(sessionId, 'working');
+    } else if (data.pendingUiRequests?.length) {
+      setSessionStatus(sessionId, 'needsInput');
+    } else if (sessionStatuses[sessionId] !== 'error') {
+      setSessionStatus(sessionId, undefined);
     }
-    const sessionId = props.activeSessionId;
-    const request = ++historyRequest;
-    setHistoryLoading(true);
-    olderHistoryRequest++;
-    setOlderHistoryLoading(false);
-    setOlderHistoryError('');
-    setHistoryError('');
-    try {
-      const loaded = await chatHistory.load(sessionId);
-      if (!loaded) return;
-      const { snapshot: data, events } = loaded;
-      setHistoryPage(data.page);
-      const mapped = mapSessionSnapshotMessages(data);
-      const sendError = submissionErrors.get(sessionId);
-      setMessages(sendError ? [...mapped, sendError] : mapped);
-      restoreSessionModel(sessionId, data.modelId, data.thinkingLevel);
-      setSessionName(data.name);
-      setHistoryTitle(data.title);
-      setContextInfo(data.context || null);
-      setSessionBinding(data.binding || null);
-      setPermissionMode(data.binding?.permissionMode ?? 'safe');
-      if (data.binding?.directoryId) setSelectedDirectoryId(data.binding.directoryId);
-      // Replace extension statuses with the snapshot's. Their live SSE
-      // broadcasts are one-shot: any fired while this session wasn't active
-      // (background turn, other tab) were dropped by the session gate, so the
-      // server-side map is the authority here.
-      setStatusEntries(produce((s) => {
-        for (const k of Object.keys(s)) delete s[k];
-        for (const [k, v] of Object.entries(data.statuses || {})) s[k] = v as string;
-      }));
-      // Sync the sidebar badge with the snapshot: a session opened mid-turn
-      // or blocked on a dialog gets its indicator back (e.g. after a server
-      // restart wiped the live status), and stale live badges get cleared.
-      // Error badges are left alone — only the SSE stream knows about those.
-      if (data.isStreaming) {
-        setSessionStatus(sessionId, 'working');
-      } else if (data.pendingUiRequests?.length) {
-        setSessionStatus(sessionId, 'needsInput');
-      } else if (sessionStatuses[sessionId] !== 'error') {
-        setSessionStatus(sessionId, undefined);
-      }
-      // Re-show a dialog the agent is still blocked on (its one-shot SSE
-      // broadcast was dropped if we were on another session at the time).
-      // Set-only: a request that arrived live during this fetch must not be
-      // cleared by a snapshot built before it existed.
-      const pendingUi = data.pendingUiRequests?.[0];
-      if (pendingUi && !uiRequest() && !questionsRequest()) {
-        if (pendingUi.method === 'questions') setQuestionsRequest(pendingUi);
-        else setUiRequest(pendingUi);
-      }
-      // A show_artifact event emitted while another session was active was
-      // intentionally dropped by the live session gate. The server keeps the
-      // latest request until this snapshot opens it and acknowledges its id.
-      if (data.pendingArtifactRequest?.id && data.pendingArtifactRequest.path) {
-        showArtifactRequest(sessionId, data.pendingArtifactRequest);
-      }
-      for (const event of events) dispatchSessionEvent(event);
-    } catch (err) {
-      if (request !== historyRequest || props.activeSessionId !== sessionId) return;
-      console.error('Failed to load history:', err);
-      setHistoryError('Could not load this conversation.');
-    } finally {
-      if (request === historyRequest && props.activeSessionId === sessionId) {
-        setHistoryLoading(false);
-        if (!historyError()) chatScroll.historyReady();
-      }
+    // Re-show a dialog the agent is still blocked on (its one-shot SSE
+    // broadcast was dropped if we were on another session at the time).
+    // Set-only: a request that arrived live during this fetch must not be
+    // cleared by a snapshot built before it existed.
+    const pendingUi = data.pendingUiRequests?.[0];
+    if (pendingUi && !uiRequest() && !questionsRequest()) {
+      if (pendingUi.method === 'questions') setQuestionsRequest(pendingUi);
+      else setUiRequest(pendingUi);
     }
-  };
+    // A show_artifact event emitted while another session was active was
+    // intentionally dropped by the live session gate. The server keeps the
+    // latest request until this snapshot opens it and acknowledges its id.
+    if (data.pendingArtifactRequest?.id && data.pendingArtifactRequest.path) {
+      showArtifactRequest(sessionId, data.pendingArtifactRequest);
+    }
+  }
 
   onCleanup(() => {
     sessionGeneration++;
-    historyRequest++;
-    olderHistoryRequest++;
-    streamPresentation.cancel();
-    chatHistory.cancel();
-    disconnectSessionStream?.();
     window.removeEventListener('sylph:session-renamed', handleSessionRenamed);
   });
-
-  const connectSSE = () => {
-    disconnectSessionStream = connectSessionStream({
-      onConnectionChange: (connected) => {
-        setIsConnected(connected);
-        if (connected) window.dispatchEvent(new Event('sylph:session-list-updated'));
-      },
-      onReconnect: () => void fetchHistory(),
-      onEvent: (event) => {
-        if (event.type === 'session_list_updated') {
-          window.dispatchEvent(new Event('sylph:session-list-updated'));
-          return;
-        }
-        const previousStatus = event.sessionId ? sessionStatuses[event.sessionId] : undefined;
-        trackSessionEvent(event);
-        handleSessionEvent(event);
-        const notification = notificationForSessionEvent(
-          event,
-          event.sessionId === props.activeSessionId ? activeSessionTitle() : undefined,
-          previousStatus === 'error',
-        );
-        if (notification) void showBrowserNotification(notification).catch((error) => {
-          console.warn('Failed to show browser notification:', error);
-        });
-      },
-    });
-  };
 
   const applyEvent = (event: any) => {
     // message_end / agent_end / compaction_end events carry a fresh
@@ -520,26 +394,6 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
       },
     });
   };
-
-  // Gate live session events (agent events and extension UI requests) by the
-  // committed session. Events for a not-yet-committed new session are
-  // buffered until the /api/chat response promises its id; with no submission
-  // in flight, foreign-session events are just dropped.
-  const handleSessionEvent = (event: any) => {
-    if (event.sessionId) {
-      if (props.activeSessionId) {
-        if (event.sessionId !== props.activeSessionId) return;
-        if (chatHistory.capture(event)) return;
-      } else if (pendingSessionEvents.capture(event)) {
-        return;
-      } else {
-        return;
-      }
-    }
-    dispatchSessionEvent(event);
-  };
-
-  const dispatchSessionEvent = (event: any) => streamPresentation.push(event);
 
   function deliverSessionEvent(event: any) {
     if (event.type === 'extension_ui_request') {
@@ -780,6 +634,9 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
     removeReviewComments(sessionId, [commentId]);
   };
 
+  const ProjectBar = () => <SessionBar sessionId={props.activeSessionId} contextInfo={contextInfo()} project={activeProject()} binding={sessionBinding()} diff={sessionDiff()} diffPending={diffsPending()} canAddFolder={!isProcessing() && !uiRequest() && !questionsRequest()}
+    onRestore={() => void handleWorktreeRestore()} onRemove={() => void handleWorktreeRemove()} onAddFolder={() => setShowAddFolder(true)} onOpenChanges={() => openChangesPanel()}/>;
+
   const handlePermissionModeChange = async (mode: PermissionMode) => {
     const generation = sessionGeneration;
     const previous = permissionMode();
@@ -899,9 +756,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
         </div>
       </Show>
       <Show when={lightboxUrl()}>
-        <div class="lightbox-overlay" onClick={() => setLightboxUrl(null)}>
-          <img src={lightboxUrl()!} class="lightbox-image" alt="attachment" />
-        </div>
+        {url => <ImageViewer src={url()} onClose={() => setLightboxUrl(null)} />}
       </Show>
       <ReviewCommentPopover request={reviewRequest()} onCancel={() => setReviewRequest(undefined)} onSave={saveReviewComment}/>
       <Show when={showStartingFolder() && !props.activeSessionId}><StartingFolderModal initialPath={standalonePath()}
@@ -928,6 +783,7 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
         />
       </Show>
 
+      <Show when={props.activeSessionId && mobile()}><ProjectBar /></Show>
       <MessageTimeline
         messages={messages}
         processing={isProcessing()}
@@ -961,10 +817,10 @@ export default function ChatInterface(props: { activeSessionId?: string, activeP
               onOpenStartingFolder={() => setShowStartingFolder(true)} onUseWorktree={setUseWorktree} onSelectBranch={selectBaseBranch}
             />
           </Show>
-          <Show when={props.activeSessionId}><SessionBar project={activeProject()} binding={sessionBinding()} diff={sessionDiff()} diffPending={diffsPending()} canAddFolder={!isProcessing() && !uiRequest() && !questionsRequest()}
-            onRestore={() => void handleWorktreeRestore()} onRemove={() => void handleWorktreeRemove()} onAddFolder={() => setShowAddFolder(true)} onOpenChanges={() => openChangesPanel()}/></Show>
+          <Show when={props.activeSessionId && !mobile()}><ProjectBar /></Show>
           <Composer
             isConnected={isConnected()} isProcessing={isProcessing()} disabled={historyLoading() || !!historyError() || !preferencesReady() || permissionModeSaving() || !!uiRequest() || !!questionsRequest() || !!sessionBinding()?.worktreeMissing}
+            onAddFolder={props.activeSessionId && !isProcessing() && !uiRequest() && !questionsRequest() && !sessionBinding()?.worktreeMissing ? () => setShowAddFolder(true) : undefined}
             commands={commandsList()} projectId={props.activeProjectId} directoryId={activeDirectory()?.id} sessionId={props.activeSessionId}
             draftKey={chatDraftKey()} draftText={getChatDraft(chatDraftKey())} onDraftChange={(text) => setChatDraft(chatDraftKey(), text)}
             models={models()} selectedModel={selectedModel()} onSelectModel={(model) => { void selectModel(model).catch((error) => alert(error instanceof Error ? error.message : 'Failed to save model')); }} thinkingLevels={thinkingLevelOptions()}

@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, Show } from 'solid-js';
+import ImageViewer from '../../shared/ui/ImageViewer';
 import CodeView from '../../shared/ui/CodeView';
 import type { ReviewCommentRequest } from '../../shared/ui/ReviewCommentPopover';
 import { renderMarkdown } from '../../lib/markdown';
@@ -22,6 +23,7 @@ export default function ArtifactsTab(props: {
   refreshTrigger: number;
   onComment?: (request: ReviewCommentRequest) => void;
 }) {
+  const [viewingImage, setViewingImage] = createSignal(false);
   const [artifacts, setArtifacts] = createSignal<ArtifactInfo[]>([]);
   const [selectedPath, setSelectedPath] = createSignal('');
   const [content, setContent] = createSignal<ArtifactContent>();
@@ -162,7 +164,12 @@ export default function ArtifactsTab(props: {
                     </div>
                   </Show>
                   <Show when={isImage()}>
-                    <div class="artifact-media"><img src={dataUrl(value())} alt={artifact.name}/></div>
+                    <button type="button" class="artifact-media" aria-label={`View ${artifact.name}`} onClick={() => setViewingImage(true)}>
+                      <img src={dataUrl(value())} alt={artifact.name}/>
+                    </button>
+                    <Show when={viewingImage()}>
+                      <ImageViewer src={dataUrl(value())} name={artifact.name} onClose={() => setViewingImage(false)}/>
+                    </Show>
                   </Show>
                   <Show when={isPdf()}>
                     <iframe class="artifact-pdf" src={dataUrl(value())} title={artifact.name}/>

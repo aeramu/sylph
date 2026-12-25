@@ -24,6 +24,19 @@ function assistant(manager: SessionManager, text: string, timestamp: number) {
 }
 
 describe('visible session transcript', () => {
+  it('reuses a projection only while the selected leaf is unchanged', () => {
+    const manager = session();
+    user(manager, 'First', 1);
+    const second = user(manager, 'Second', 2);
+    const first = readSessionTranscript(manager);
+    expect(readSessionTranscript(manager)).toBe(first);
+    const cursor = paginateSessionHistory(first, 's', { maxTurns: 1 }).page.beforeCursor;
+    user(manager, 'Third', 3);
+    expect(readSessionTranscript(manager)).not.toBe(first);
+    expect(paginateSessionHistory(readSessionTranscript(manager), 's', { before: cursor }).messages).toHaveLength(1);
+    manager.branch(second);
+    expect(readSessionTranscript(manager)).toHaveLength(2);
+  });
   it('preserves original turns, tool results and custom messages across repeated compactions and reopening', () => {
     const manager = session();
     user(manager, 'Original request', 1);

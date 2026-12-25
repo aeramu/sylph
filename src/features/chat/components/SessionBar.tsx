@@ -1,11 +1,15 @@
 import { Show } from 'solid-js';
-import type { ProjectInfo } from '../../../types';
+import type { ContextInfo, ProjectInfo } from '../../../types';
+import { createMobileLayout } from '../../../lib/mobileLayout';
+import ContextIndicator from '../../composer/ContextIndicator';
 import type { ChangeSummary } from '../../../../shared/sessionChanges.ts';
 import DiffStats from '../../changes/DiffStats';
 import type { SessionBindingInfo } from '../api';
 
 export default function SessionBar(props: {
   project?: ProjectInfo;
+  sessionId?: string;
+  contextInfo?: ContextInfo | null;
   binding?: SessionBindingInfo | null;
   diff: ChangeSummary;
   diffPending?: boolean;
@@ -15,6 +19,7 @@ export default function SessionBar(props: {
   onAddFolder: () => void;
   onOpenChanges: () => void;
 }) {
+  const mobile = createMobileLayout();
   return <div class="composer-session-bar">
     <Show when={props.binding?.workspaceKind === 'scratch'} fallback={<Show when={props.project} keyed>{(project) => <span class="composer-session-project" title={project.directories.map((directory) => directory.path).join('\n')}>
       {project.directories.map((directory) => directory.name).join(' · ')}<Show when={props.binding?.branch}> — {props.binding!.branch}</Show>
@@ -39,5 +44,6 @@ export default function SessionBar(props: {
         <DiffStats files={props.diff.files.length} added={props.diff.added} deleted={props.diff.deleted}/>
       </button>
     </Show>
+    <Show when={mobile()}><ContextIndicator context={props.contextInfo ?? null} sessionId={props.sessionId} /></Show>
   </div>;
 }

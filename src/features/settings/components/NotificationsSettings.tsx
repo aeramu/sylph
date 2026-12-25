@@ -1,5 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import {
+  enablePush, pushEnabled, pushSupported,
   disableBrowserNotifications,
   enableBrowserNotifications,
   getBrowserNotificationState,
@@ -16,23 +17,42 @@ export default function NotificationsSettings() {
   const [state, setState] = createSignal(getBrowserNotificationState());
   const [busy, setBusy] = createSignal(false);
 
+  const [push, setPush] = createSignal(pushEnabled());
+  const [error, setError] = createSignal('');
   const enable = async () => {
+    setError('');
     setBusy(true);
     try {
-      setState(await enableBrowserNotifications());
+      const next = await enableBrowserNotifications();
+      setState(next);
+      if (next.enabled && pushSupported()) await enablePush();
+      setPush(pushEnabled());
+    } catch {
+      setError('Could not enable push. Check your connection and browser permissions, then retry.');
     } finally {
       setBusy(false);
     }
   };
 
-  const disable = () => setState(disableBrowserNotifications());
+  const disable = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      setState(await disableBrowserNotifications());
+      setPush(false);
+    } catch {
+      setError('Could not turn off notifications. Reconnect and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div class="settings-detail settings-notification-settings">
       <div class="settings-section-intro">
         <div>
           <p class="settings-description">Get a system notification when an agent finishes or needs your input.</p>
-          <div class="settings-section-meta">This browser · while Sylph is open in the background</div>
+          <div class="settings-section-meta">{push() ? 'This device · even when Sylph is closed' : 'This browser · while Sylph is open in the background'}</div>
         </div>
       </div>
 
@@ -55,7 +75,10 @@ export default function NotificationsSettings() {
           }>
             <div class="settings-provider-actions">
               <Show when={!state().enabled} fallback={
-                <button class="settings-provider-button" onClick={disable}>Turn off</button>
+                <Show when={pushSupported() && !push()}>
+                  <button class="settings-provider-button primary" disabled={busy()} onClick={enable}>Enable push</button>
+                </Show>
+                <button class="settings-provider-button" disabled={busy()} onClick={disable}>Turn off</button>
               }>
                 <button class="settings-provider-button primary" disabled={busy()} onClick={() => void enable()}>
                   {busy() ? 'Requesting…' : 'Enable notifications'}
@@ -66,7 +89,7 @@ export default function NotificationsSettings() {
         </Show>
       </section>
 
-      <p class="settings-notification-footnote">Notification permission is controlled by your browser. Sylph stores only an on/off preference in this browser.</p>
+      <p class="settings-notification-footnote">{error() || (pushSupported() ? 'Push works even when Sylph is closed. This server stores your device subscription and sends alerts for all sessions, without chat content.' : 'For push, use the production app over HTTPS or localhost. On iPhone or iPad, open Sylph from the Home Screen.')}</p>
     </div>
   );
 }

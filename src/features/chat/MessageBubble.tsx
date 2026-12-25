@@ -68,7 +68,9 @@ export default function MessageBubble(props: { msg: ChatMessage; sessionId?: str
           <div class="message-images">
             <For each={props.msg.images}>
               {(img) => (
-                <img src={img.url} class="message-image" alt="attachment" onClick={() => props.onImageClick(img.url)} />
+                <button type="button" class="message-image-trigger" aria-label="View attachment" onClick={() => props.onImageClick(img.url)}>
+                  <img src={img.url} class="message-image" alt="attachment" />
+                </button>
               )}
             </For>
           </div>

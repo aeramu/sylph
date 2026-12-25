@@ -1,0 +1,391 @@
+{
+  "format": 1,
+  "revisionFormat": 2,
+  "entries": {
+    "topology/peer-seq/3": {
+      "key": "topology/peer-seq/3",
+      "value": {
+        "format": 1,
+        "next": 5
+      },
+      "version": 8,
+      "updatedAt": 1798184455705,
+      "updatedBy": {
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f"
+      }
+    },
+    "topology/tombstones/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f": {
+      "key": "topology/tombstones/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f",
+      "value": {
+        "format": 1,
+        "id": "session:01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "kind": "root",
+        "rootId": "session:01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "ownerHostId": "session:01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "ownerIdentityId": "session:01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "ownerIncarnation": "a4da9f20-6b3f-447f-9f46-da3075cff6fb",
+        "name": "main",
+        "label": "SYL-2",
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "status": "stopped",
+        "startedAt": 1798175879929,
+        "lastSeenAt": 1798180114053
+      },
+      "version": 3029,
+      "updatedAt": 1798180114053,
+      "updatedBy": {
+        "id": "session:01a2a63e-c9a5-71cc-9586-d59a61199e83",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2a63e-c9a5-71cc-9586-d59a61199e83"
+      }
+    },
+    "topology/control-seen/efdee1bec99d62aca2aa8ba7d34f6f650b4e9ac2f4978c5cfeca6a753e986d51": {
+      "key": "topology/control-seen/efdee1bec99d62aca2aa8ba7d34f6f650b4e9ac2f4978c5cfeca6a753e986d51",
+      "value": {
+        "format": 1,
+        "hostId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "commandId": "d7672f2e-b896-4e2d-9010-40acf48819cb",
+        "targetId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "expiresAt": 1798176928618,
+        "ownerIncarnation": "8238df3e-f75a-410d-97cc-0b6ded383dac",
+        "acceptance": {
+          "accepted": true,
+          "messageId": "21c43861-22cd-4476-9da2-3a534f94f0f2"
+        }
+      },
+      "version": 10389,
+      "updatedAt": 1798176918703,
+      "updatedBy": {
+        "id": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb1-6298-71cc-9586-d5a1eb834789"
+      }
+    },
+    "topology/control-seen/1ab241d4f14f8d81d2af75c06097fc7056dedd1828686e3bea2fb084af6d7920": {
+      "key": "topology/control-seen/1ab241d4f14f8d81d2af75c06097fc7056dedd1828686e3bea2fb084af6d7920",
+      "value": {
+        "format": 1,
+        "hostId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "commandId": "509a3aec-3b0a-4e4b-b42b-34fa14ca3881",
+        "targetId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "expiresAt": 1798177859903,
+        "ownerIncarnation": "8238df3e-f75a-410d-97cc-0b6ded383dac",
+        "acceptance": {
+          "accepted": true,
+          "messageId": "7ad68eca-a7b3-4756-8ed6-917333c29e0f"
+        }
+      },
+      "version": 11955,
+      "updatedAt": 1798177850787,
+      "updatedBy": {
+        "id": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb1-6298-71cc-9586-d5a1eb834789"
+      }
+    },
+    "topology/tombstones/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e": {
+      "key": "topology/tombstones/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e",
+      "value": {
+        "format": 1,
+        "id": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "kind": "root",
+        "rootId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "ownerHostId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "ownerIdentityId": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "ownerIncarnation": "8238df3e-f75a-410d-97cc-0b6ded383dac",
+        "name": "main",
+        "label": "SYL-3",
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "status": "stopped",
+        "startedAt": 1798176863287,
+        "lastSeenAt": 1798180114064
+      },
+      "version": 16038,
+      "updatedAt": 1798180114064,
+      "updatedBy": {
+        "id": "session:01a2abb1-6298-71cc-9586-d5a1eb834789",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb1-6298-71cc-9586-d5a1eb834789"
+      }
+    },
+    "topology/tombstones/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": {
+      "key": "topology/tombstones/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc",
+      "value": {
+        "format": 1,
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "kind": "root",
+        "rootId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "ownerHostId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "ownerIdentityId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "ownerIncarnation": "e7bbae03-fa2b-4001-83bc-7e62dec7e117",
+        "name": "main",
+        "label": "SYL-4",
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "status": "stopped",
+        "startedAt": 1798177111394,
+        "lastSeenAt": 1798180414040
+      },
+      "version": 16224,
+      "updatedAt": 1798180414040,
+      "updatedBy": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+      }
+    },
+    "sessions/01a2abb5-26d1-71cc-9586-d5a2853c84b8": {
+      "key": "sessions/01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+      "value": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "SYL-4",
+        "label": "SYL-4",
+        "kind": "peer",
+        "status": "running",
+        "runner": "pi",
+        "transport": "host",
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "model": "omniroute/cx/gpt-6.3-astra",
+        "thinking": "medium",
+        "startedAt": 1798184291286,
+        "updatedAt": 1798184718822,
+        "pendingMessages": false,
+        "local": false
+      },
+      "version": 16312,
+      "updatedAt": 1798184718823,
+      "updatedBy": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+      }
+    },
+    "topology/participants/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": {
+      "key": "topology/participants/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc",
+      "value": {
+        "format": 1,
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "kind": "root",
+        "rootId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "ownerHostId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "ownerIdentityId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "status": "running",
+        "runner": "pi",
+        "transport": "host",
+        "capabilities": [
+          "steer",
+          "followUp",
+          "fabric"
+        ],
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "model": "omniroute/cx/gpt-6.3-astra",
+        "thinking": "medium",
+        "startedAt": 1798184291286,
+        "updatedAt": 1798184718822,
+        "pendingMessages": false,
+        "controlProtocol": "v1",
+        "ownerIncarnation": "35f551ef-e8e4-490c-9e4d-35a975bbad50",
+        "label": "SYL-4"
+      },
+      "version": 16313,
+      "updatedAt": 1798184718824,
+      "updatedBy": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+      }
+    },
+    "topology/hosts/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": {
+      "key": "topology/hosts/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc",
+      "value": {
+        "format": 1,
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "rootId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "identity": {
+          "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+          "name": "main",
+          "kind": "main",
+          "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+        },
+        "startedAt": 1798184291286,
+        "updatedAt": 1798184718908,
+        "expiresAt": 1798184733908
+      },
+      "version": 16314,
+      "updatedAt": 1798184718908,
+      "updatedBy": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+      }
+    },
+    "sessions/01a2ac25-4031-71cc-9586-d5a586db557f": {
+      "key": "sessions/01a2ac25-4031-71cc-9586-d5a586db557f",
+      "value": {
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "SYL-5",
+        "label": "SYL-5",
+        "kind": "peer",
+        "status": "running",
+        "runner": "pi",
+        "transport": "host",
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f",
+        "model": "omniroute/cx/gpt-6.3-astra",
+        "thinking": "medium",
+        "startedAt": 1798184455647,
+        "updatedAt": 1798184726115,
+        "pendingMessages": false,
+        "local": false
+      },
+      "version": 16382,
+      "updatedAt": 1798184727854,
+      "updatedBy": {
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f"
+      }
+    },
+    "topology/participants/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2": {
+      "key": "topology/participants/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2",
+      "value": {
+        "format": 1,
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "kind": "root",
+        "rootId": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "ownerHostId": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "ownerIdentityId": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "main",
+        "status": "running",
+        "runner": "pi",
+        "transport": "host",
+        "capabilities": [
+          "steer",
+          "followUp",
+          "fabric"
+        ],
+        "cwd": "/home/kim/dev/sylph",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f",
+        "model": "omniroute/cx/gpt-6.3-astra",
+        "thinking": "medium",
+        "startedAt": 1798184455647,
+        "updatedAt": 1798184726115,
+        "pendingMessages": false,
+        "controlProtocol": "v1",
+        "ownerIncarnation": "8d1fa6a6-7fa4-4b72-9c0c-d489de2dfd44",
+        "label": "SYL-5"
+      },
+      "version": 16383,
+      "updatedAt": 1798184735384,
+      "updatedBy": {
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f"
+      }
+    },
+    "topology/hosts/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2": {
+      "key": "topology/hosts/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2",
+      "value": {
+        "format": 1,
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "rootId": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "identity": {
+          "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+          "name": "main",
+          "kind": "main",
+          "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f"
+        },
+        "startedAt": 1798184455647,
+        "updatedAt": 1798184745131,
+        "expiresAt": 1798184760131
+      },
+      "version": 16384,
+      "updatedAt": 1798184751367,
+      "updatedBy": {
+        "id": "session:01a2ac25-4031-71cc-9586-d5a586db557f",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2ac25-4031-71cc-9586-d5a586db557f"
+      }
+    },
+    "topology/control-seen/73a3fb4c7961ad4b5ca831899cb9f99341c8f7b14e8499f096fad3cde30dae2d": {
+      "key": "topology/control-seen/73a3fb4c7961ad4b5ca831899cb9f99341c8f7b14e8499f096fad3cde30dae2d",
+      "value": {
+        "format": 1,
+        "hostId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "commandId": "0b85458f-38e9-4d6f-a12a-8aaa6065811f",
+        "targetId": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "expiresAt": 1798184477003,
+        "ownerIncarnation": "35f551ef-e8e4-490c-9e4d-35a975bbad50",
+        "acceptance": {
+          "accepted": true,
+          "messageId": "b075a539-66d6-4702-9dff-75f6a5a78580"
+        }
+      },
+      "version": 16352,
+      "updatedAt": 1798184467126,
+      "updatedBy": {
+        "id": "session:01a2abb5-26d1-71cc-9586-d5a2853c84b8",
+        "name": "main",
+        "kind": "main",
+        "sessionId": "01a2abb5-26d1-71cc-9586-d5a2853c84b8"
+      }
+    }
+  },
+  "highWater": 16649,
+  "versions": {
+    "sessions/01a27731-26e2-7582-aa9d-0c49a0c36033": 453,
+    "topology/participants/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9": 455,
+    "topology/hosts/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9": 456,
+    "topology/peer-seq/3": 8,
+    "topology/tombstones/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9": 1362,
+    "sessions/01a2a63e-c9a5-71cc-9586-d59a61199e83": 10569,
+    "topology/participants/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f": 10571,
+    "topology/hosts/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f": 10572,
+    "topology/tombstones/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f": 3029,
+    "sessions/01a2abb1-6298-71cc-9586-d5a1eb834789": 10967,
+    "topology/participants/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e": 10969,
+    "topology/hosts/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e": 10969,
+    "topology/control-seen/efdee1bec99d62aca2aa8ba7d34f6f650b4e9ac2f4978c5cfeca6a753e986d51": 10389,
+    "sessions/01a2abb5-26d1-71cc-9586-d5a2853c84b8": 16312,
+    "topology/participants/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": 16313,
+    "topology/hosts/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": 16314,
+    "topology/control-seen/1ab241d4f14f8d81d2af75c06097fc7056dedd1828686e3bea2fb084af6d7920": 11955,
+    "topology/tombstones/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e": 16038,
+    "topology/tombstones/9496884fa7cbd3718007f255a0ea747dd250425a86a09fc8a66c9d2ea050b9fc": 16224,
+    "sessions/01a2ac25-4031-71cc-9586-d5a586db557f": 16382,
+    "topology/participants/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2": 16383,
+    "topology/hosts/20e720b71560d76b8c4c3f9fc2f2c852ac22694edbacd33a25fa6757e005cdc2": 16384,
+    "topology/control-seen/73a3fb4c7961ad4b5ca831899cb9f99341c8f7b14e8499f096fad3cde30dae2d": 16352
+  },
+  "tombstoneOrder": [
+    "sessions/01a27731-26e2-7582-aa9d-0c49a0c36033",
+    "topology/participants/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9",
+    "topology/hosts/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9",
+    "topology/tombstones/87d8b8383710e2dbd2fbff8f1a679a579daa7be7bcb590ee80383df1b71551b9",
+    "sessions/01a2a63e-c9a5-71cc-9586-d59a61199e83",
+    "sessions/01a2abb1-6298-71cc-9586-d5a1eb834789",
+    "topology/participants/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f",
+    "topology/hosts/3a69c5ac093778a862657a0cbb9d36a746a030a33874c3675795b18a1140cf0f",
+    "topology/participants/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e",
+    "topology/hosts/f88a27b30758386038f3898e6e06494f4763a0f8c00c7eabc39ef7d65983e00e"
+  ]
+}

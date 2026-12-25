@@ -16,7 +16,7 @@ function snapshot(id: string) {
   return { messages: Array.from({ length: 50 }, (_, index) => ({ id: `${id}-${index}`, role: index % 2 ? 'assistant' : 'user', content: `History ${id.split('-')[0]} ${index}\n\nThis is a paragraph of chat history.\n\nThis is more chat history.` })), status: 'idle' };
 }
 async function mount(options: { paginated?: boolean; shortHistory?: boolean; running?: boolean; diffResponse?: () => Promise<Response>; olderResponse?: () => Promise<Response> } = {}) {
-  let stream: { onmessage?: (event: MessageEvent<string>) => void } | undefined;
+  let stream: { onerror?: () => void; onmessage?: (event: MessageEvent<string>) => void } | undefined;
   vi.stubGlobal('EventSource', class {
     onmessage?: (event: MessageEvent<string>) => void;
     constructor() { stream = this; }
@@ -60,7 +60,12 @@ async function mount(options: { paginated?: boolean; shortHistory?: boolean; run
   const emit = (event: Record<string, unknown>) => stream?.onmessage?.(new MessageEvent('message', {
     data: JSON.stringify({ sessionId: id(), ...event }),
   }));
-  return { host, area, setId, emit };
+  const reconnect = () => {
+    emit({ type: 'connection_established' });
+    stream?.onerror?.();
+    emit({ type: 'connection_established' });
+  };
+  return { host, area, setId, emit, reconnect };
 }
 const distance = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight;
 it('opens loaded history at the latest message', async () => {
@@ -238,6 +243,29 @@ it('returns to the latest message for a session that was following the bottom', 
   expect(host.querySelector('.jump-to-latest')).toBeNull();
 });
 
+it('keeps the visible message in place in the same update that inserts older history', async () => {
+  const { host, area } = await mount({ paginated: true });
+  // Simulate a browser without native scroll anchoring.
+  area.style.overflowAnchor = 'none';
+  area.scrollTop = 50;
+  const recent = host.querySelector<HTMLElement>('[data-scroll-id]')!;
+  const before = recent.getBoundingClientRect().top;
+  let shift: number | undefined;
+  const observer = new MutationObserver(() => {
+    if (shift === undefined && host.textContent?.includes('History alpha 0')) {
+      shift = recent.getBoundingClientRect().top - before;
+    }
+  });
+  observer.observe(area, { childList: true, subtree: true });
+  try {
+    area.dispatchEvent(new Event('scroll'));
+    await expect.poll(() => shift).toBeDefined();
+    expect(Math.abs(shift!)).toBeLessThanOrEqual(2);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 it('prepends complete older turns without remounting grouped recent work or shifting the reading anchor', async () => {
   const { host, area } = await mount({ paginated: true });
   await expect.element(page.getByRole('button', { name: 'Load older messages' })).toBeVisible();
@@ -258,6 +286,60 @@ it('prepends complete older turns without remounting grouped recent work or shif
   expect(work.querySelector('.tool-group-header')).toBe(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelector('.history-pagination')).toBeNull();
+});
+
+it('keeps loaded older history and reading position after SSE recovery', async () => {
+  const { host, area, reconnect } = await mount({ paginated: true });
+  host.querySelector<HTMLButtonElement>('.history-pagination button')!.click();
+  await expect.poll(() => host.textContent?.includes('History alpha 0')).toBe(true);
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  area.scrollTop = 350;
+  area.dispatchEvent(new Event('scroll'));
+  reconnect();
+  await expect.poll(() => (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
+    .filter(([url]) => String(url).includes('/history?')).length).toBe(2);
+  await expect.poll(() => host.querySelector('.messages-content')?.getAttribute('aria-busy')).toBe('false');
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(host.textContent).toContain('History alpha 0');
+  expect(host.textContent).toContain('History alpha 49');
+  expect(host.querySelector('.history-pagination')).toBeNull();
+  expect(Math.abs(area.scrollTop - 350)).toBeLessThanOrEqual(2);
+});
+
+it('does not insert older messages during an active swipe', async () => {
+  const { host, area } = await mount({ paginated: true });
+  area.dispatchEvent(new Event('touchstart'));
+  area.scrollTop = 0;
+  area.dispatchEvent(new Event('scroll'));
+  await new Promise(resolve => setTimeout(resolve, 180));
+  expect(host.textContent?.includes('History alpha 0')).toBe(false);
+  area.dispatchEvent(new Event('touchend'));
+  for (let i = 0; i < 3; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    area.dispatchEvent(new Event('scroll'));
+  }
+  expect(host.textContent?.includes('History alpha 0')).toBe(false);
+  await expect.poll(() => host.textContent?.includes('History alpha 0')).toBe(true);
+  expect(getComputedStyle(host.querySelector('[data-scroll-id] > .message')!).animationName).toBe('none');
+  expect(area.scrollTop).toBeGreaterThan(100);
+});
+
+it('compensates for late growth above the reader after loading an older turn', async () => {
+  const { host, area } = await mount({ paginated: true });
+  area.style.overflowAnchor = 'none';
+  const recent = host.querySelector<HTMLElement>('[data-scroll-id]')!;
+  area.scrollTop = 0;
+  area.dispatchEvent(new Event('scroll'));
+  await expect.poll(() => host.textContent?.includes('History alpha 0')).toBe(true);
+  const before = recent.getBoundingClientRect().top;
+  const older = host.querySelector<HTMLElement>('[data-scroll-id]')!;
+  older.style.paddingTop = '600px';
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(Math.abs(recent.getBoundingClientRect().top - before)).toBeLessThanOrEqual(2);
+  area.scrollTop -= 250;
+  area.dispatchEvent(new Event('scroll'));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(recent.getBoundingClientRect().top - before).toBeCloseTo(250, 0);
 });
 
 it('loads older history when scrolling to the top', async () => {

@@ -15,8 +15,6 @@ export default function ThinkingSelector(props: {
   onClose: () => void;
   onReturnFocus: () => void;
 }) {
-  const displayed = () => props.draggedIndex ?? props.selectedIndex;
-  const position = (index = displayed()) => `${(index / Math.max(props.levels.length - 1, 1)) * 100}%`;
   return <div class="thinking-slider" ref={props.containerRef}>
     <button class="thinking-selector thinking-slider-trigger" type="button" aria-haspopup="dialog" aria-expanded={props.open}
       title={`Thinking: ${props.selectedLabel}`} disabled={props.levels.length === 0} onClick={props.onToggle}>
@@ -25,12 +23,31 @@ export default function ThinkingSelector(props: {
     <Show when={props.open}><div class="thinking-slider-popover" role="dialog" aria-label="Thinking level">
       <div class="thinking-slider-popover-header"><span>Thinking level</span><strong>{props.selectedLabel}</strong></div>
       <div class="thinking-slider-scale" aria-hidden="true"><span>Faster</span><span>Smarter</span></div>
+      <ThinkingRange {...props} onEnter={() => { props.onClose(); props.onReturnFocus(); }}/>
+    </div></Show>
+  </div>;
+}
+
+export function ThinkingRange(props: {
+  levels: Array<{ value: ThinkingLevel; label: string }>;
+  selectedIndex: number;
+  selectedLabel: string;
+  draggedIndex?: number | null;
+  inputRef?: (element: HTMLInputElement) => void;
+  onUpdate: (index: number) => void;
+  onCommit: (index: number) => void;
+  onEnter?: () => void;
+  onCancel?: () => void;
+}) {
+  const displayed = () => props.draggedIndex ?? props.selectedIndex;
+  const position = (index = displayed()) => `${(index / Math.max(props.levels.length - 1, 1)) * 100}%`;
+  return (
       <div class="thinking-slider-control"><div class="thinking-slider-track" aria-hidden="true"><div class="thinking-slider-points">
         <span class="thinking-slider-fill" style={`width: calc(${position()} + 11px)`}/>
         <For each={props.levels}>{(_, index) => <span class="thinking-slider-dot" style={`left: ${position(index())}`}/>}</For>
         <span class="thinking-slider-thumb" style={`left: ${position()}`}/>
       </div></div>
-      <input ref={props.inputRef} class="thinking-slider-input" type="range" min="0" max={Math.max(props.levels.length - 1, 0)} step="any" value={displayed()}
+      <input ref={props.inputRef} class="thinking-slider-input" type="range" min="0" max={Math.max(props.levels.length - 1, 0)} step="any" onPointerCancel={props.onCancel} value={displayed()}
         aria-label="Thinking level" aria-valuetext={props.selectedLabel} disabled={props.levels.length < 2}
         onInput={(event) => props.onUpdate(Number(event.currentTarget.value))} onChange={(event) => props.onCommit(Number(event.currentTarget.value))}
         onKeyDown={(event) => {
@@ -38,8 +55,7 @@ export default function ThinkingSelector(props: {
           else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); props.onCommit(Math.round(displayed()) + 1); }
           else if (event.key === 'Home') { event.preventDefault(); props.onCommit(0); }
           else if (event.key === 'End') { event.preventDefault(); props.onCommit(Math.max(props.levels.length - 1, 0)); }
-          else if (event.key === 'Enter') { event.preventDefault(); props.onCommit(Number(event.currentTarget.value)); props.onClose(); props.onReturnFocus(); }
+          else if (event.key === 'Enter') { event.preventDefault(); props.onCommit(Number(event.currentTarget.value)); props.onEnter?.(); }
         }}/></div>
-    </div></Show>
-  </div>;
+  );
 }

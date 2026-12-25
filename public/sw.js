@@ -23,6 +23,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  const { title, body, tag, sessionId } = event.data.json();
+  event.waitUntil(self.registration.showNotification(title, {
+    body, tag, icon: '/favicon.svg', data: { sessionId },
+  }));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const sessionId = event.notification.data?.sessionId;

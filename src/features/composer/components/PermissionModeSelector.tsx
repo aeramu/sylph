@@ -3,7 +3,7 @@ import { Portal } from 'solid-js/web';
 import type { PermissionMode } from '../../../types';
 import { PERMISSION_MODE_OPTIONS as OPTIONS } from '../../../lib/permissionModes';
 
-function PermissionIcon(props: { mode: PermissionMode }) {
+export function PermissionIcon(props: { mode: PermissionMode }) {
   return (
     <Switch>
       <Match when={props.mode === 'read-only'}>

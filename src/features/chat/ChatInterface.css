@@ -558,6 +558,10 @@
 }
 
 .input-wrapper {
+  /* Keep composer popovers above timeline controls across backdrop-filter
+     stacking contexts, but below the header and modal layers. */
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -608,6 +612,40 @@
 }
 
 @media (max-width: 768px) {
+  .input-wrapper .ext-status-entries { display: none; }
+  .chat-layout .chat-container {
+    padding: 1rem 12px max(10px, env(safe-area-inset-bottom));
+  }
+  .composer-session-bar {
+    position: relative;
+    gap: 2px;
+    margin: calc(48px - 0.35rem) 0 0;
+    flex: none;
+    min-height: 44px;
+    z-index: 10;
+    padding: 0 4px 0 12px;
+  }
+  .composer-session-project { flex: 1 1 auto; }
+  .composer-session-bar .context-popover-title { display: none; }
+  .composer-session-bar .context-indicator { position: static; flex: none; }
+  .composer-session-bar .context-popover {
+    width: min(410px, 100%);
+    max-height: min(60dvh, calc(var(--app-viewport-height, 100dvh) * 0.55));
+    top: calc(100% + 6px);
+    bottom: auto;
+  }
+  .composer-session-bar .context-ring-btn,
+  .composer-session-bar .composer-session-worktree-remove,
+  .composer-session-bar .composer-session-worktree-restore {
+    width: 44px;
+    height: 44px;
+  }
+  .composer-session-bar .composer-session-add-folder,
+  .composer-session-worktree-restore span,
+  .composer-session-bar .diff-stats-files { display: none; }
+  .composer-session-bar .diff-stats-chip { min-height: 44px; min-width: 0; padding-inline: 6px; }
+  .composer-session-bar .diff-stats { overflow: hidden; }
+  .composer-session-bar [role=status] { font-size: 12px; }
   /* The mobile hamburger and panel shortcuts share the top row. Let the
      shortcuts use the available viewport width; the title yields first. */
   .chat-header,

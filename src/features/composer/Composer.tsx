@@ -2,6 +2,8 @@ import { createSignal, createEffect, createMemo, Show, on, onCleanup, onMount } 
 import type { Attachment, CommandInfo, ContextInfo, FileMentionInfo, ModelOption, PermissionMode, ReviewCommentAttachment, ThinkingLevel, ThinkingLevelOption } from '../../types';
 import CustomSelect, { type CustomSelectApi } from '../../shared/ui/CustomSelect';
 import ContextIndicator from './ContextIndicator';
+import { createMobileLayout } from '../../lib/mobileLayout';
+import MobileControls from './components/MobileControls';
 import { createMentionSearch, type ActiveMention } from '../../lib/mentionSearch';
 import AttachmentList from './components/AttachmentList';
 import ReviewCommentList from './components/ReviewCommentList';
@@ -49,6 +51,7 @@ export default function Composer(props: {
   onRemoveReviewComment: (id: string) => void;
   onSubmit: (text: string, attachments: Attachment[], reviewComments: ReviewCommentAttachment[]) => void;
   onStop: () => void;
+  onAddFolder?: () => void;
   onLogin?: (provider?: string) => void;
   api?: (api: ComposerApi) => void;
 }) {
@@ -77,6 +80,62 @@ export default function Composer(props: {
   let thinkingSliderInputRef: HTMLInputElement | undefined;
   let modelSelectApi: CustomSelectApi | undefined;
   let skipNextMentionSync = false;
+  const mobile = createMobileLayout();
+  let composerRoot: HTMLDivElement | undefined;
+  const [editing, setEditing] = createSignal(false);
+  const compact = () => mobile() && !editing();
+  const focusComposer = (event: FocusEvent) => {
+    if (event.target === textareaRef) setEditing(true);
+  };
+  const blurComposer = (event: FocusEvent) => {
+    if (event.relatedTarget instanceof Node && composerRoot?.contains(event.relatedTarget)) return;
+    requestAnimationFrame(() => {
+      if (!composerRoot?.contains(document.activeElement)) setEditing(false);
+    });
+  };
+  // A phone can dismiss its keyboard without blurring the textarea. Detect
+  // the viewport returning to its pre-keyboard height as well as normal blur.
+  onMount(() => {
+    const viewport = window.visualViewport;
+    let fullHeight = viewport?.height ?? window.innerHeight;
+    let keyboardWasOpen = false;
+    const resize = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      fullHeight = Math.max(fullHeight, height);
+      if (!mobile()) return;
+      if (fullHeight - height > 120) keyboardWasOpen = true;
+      else if (keyboardWasOpen && fullHeight - height < 60) {
+        keyboardWasOpen = false;
+        setEditing(false);
+        if (document.activeElement === textareaRef) textareaRef?.blur();
+      }
+    };
+    viewport?.addEventListener('resize', resize);
+    onCleanup(() => viewport?.removeEventListener('resize', resize));
+  });
+  let openMobile: ((panel: 'models' | 'settings') => void) | undefined;
+
+  // Match the visible field to its mention mirror, including on mobile
+  // Safari versions without field-sizing: content.
+  createEffect(() => {
+    const field = textareaRef;
+    if (!field || !mobile()) return;
+    compact();
+    const fit = () => {
+      const top = field.scrollTop;
+      field.style.height = 'auto';
+      field.style.height = `${field.scrollHeight}px`;
+      field.scrollTop = compact() ? 0 : top;
+      if (highlightRef) highlightRef.scrollTop = field.scrollTop;
+    };
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width !== field.clientWidth) { width = field.clientWidth; fit(); }
+    });
+    observer.observe(field);
+    createEffect(() => { input(); fit(); });
+    onCleanup(() => { observer.disconnect(); field.style.removeProperty('height'); });
+  });
 
   const updateInput = (text: string) => {
     setInput(text);
@@ -112,14 +171,14 @@ export default function Composer(props: {
       source: 'built-in',
       description: 'Switch the active model',
       builtin: true,
-      run: () => modelSelectApi?.open(),
+      run: () => mobile() ? openMobile?.('models') : modelSelectApi?.open(),
     },
     {
       name: 'thinking',
       source: 'built-in',
       description: 'Set the thinking level',
       builtin: true,
-      run: () => setIsThinkingSliderOpen(true),
+      run: () => mobile() ? openMobile?.('settings') : setIsThinkingSliderOpen(true),
     },
     {
       name: 'login',
@@ -443,7 +502,7 @@ export default function Composer(props: {
   const isEmpty = () => isReadingAttachments() || (!input().trim() && attachments().length === 0 && props.reviewComments.length === 0);
 
   return (
-    <div class={`input-area relative ${isDragOver() ? 'drag-over' : ''}`} onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave}>
+    <div ref={composerRoot} onFocusIn={focusComposer} onFocusOut={blurComposer} class={`input-area relative ${compact() ? 'is-compact' : ''} ${isDragOver() ? 'drag-over' : ''}`} onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} onDragEnter={handleDragEnter} onDragLeave={handleDragLeave}>
       <AttachmentList attachments={attachments()} onRemove={removeAttachment} />
       <Show when={isReadingAttachments()}><div class="attachment-status" role="status">Reading attachments…</div></Show>
       <Show when={attachmentError()}><div class="attachment-status error" role="alert">{attachmentError()}</div></Show>
@@ -468,7 +527,16 @@ export default function Composer(props: {
         <textarea
           ref={textareaRef}
           class="input-field"
-          placeholder={props.isProcessing
+          onMouseDown={(event) => {
+            const field = event.currentTarget;
+            if (!compact() || field.disabled || field.value || event.button !== 0) return;
+            // Safari can keep the caret at the compact field's old coordinates.
+            // Expand before focus, but leave native tap placement alone for drafts.
+            event.preventDefault();
+            setEditing(true);
+            field.focus();
+          }}
+          placeholder={mobile() ? (props.isProcessing ? 'Steer the agent…' : 'Message Sylph…') : props.isProcessing
             ? "Steer the agent — Enter queues this while it works"
             : "Ask anything, @ to mention, / for actions"}
           value={input()}
@@ -502,56 +570,79 @@ export default function Composer(props: {
             style="display: none;"
             onChange={handleFileInput}
           />
-          <button class="input-toolbar-btn" title="Add images, PDFs, or files (10 MB each, 16 MB total)" aria-label="Add attachments" disabled={props.disabled} onClick={() => fileInputRef?.click()}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </button>
-          <CustomSelect
-            triggerClass="model-selector"
-            value={props.selectedModel}
-            onChange={(val) => {
-              props.onSelectModel(val);
-              // Return focus to the composer after picking a model (rAF so it
-              // runs once the dropdown has closed and the DOM has reconciled).
-              requestAnimationFrame(() => textareaRef?.focus());
-            }}
-            options={props.models}
-            placeholder="Default model"
-            position="top"
-            searchable
-            searchPlaceholder="Search models..."
-            noOptionsText="No models found"
-            groupBy={(opt) => opt.provider}
-            api={(a) => { modelSelectApi = a; }}
-          />
-          <ThinkingSelector
-            levels={props.thinkingLevels}
-            selectedIndex={selectedThinkingIndex()}
-            selectedLabel={selectedThinkingLabel()}
-            open={isThinkingSliderOpen()}
-            draggedIndex={draggedThinkingIndex()}
-            containerRef={(element) => { thinkingSliderRef = element; }}
-            inputRef={(element) => { thinkingSliderInputRef = element; }}
-            onToggle={() => setIsThinkingSliderOpen((open) => !open)}
-            onUpdate={updateThinkingSlider}
-            onCommit={commitThinkingSlider}
-            onClose={() => setIsThinkingSliderOpen(false)}
-            onReturnFocus={() => requestAnimationFrame(() => textareaRef?.focus())}
-          />
-          <PermissionModeSelector
-            value={props.permissionMode}
-            onChange={(mode) => {
-              props.onSelectPermissionMode(mode);
-              requestAnimationFrame(() => textareaRef?.focus());
-            }}
-            disabled={props.isProcessing || props.disabled}
-          />
+          <Show when={!mobile()} fallback={
+            <MobileControls
+              models={props.models} selectedModel={props.selectedModel} onSelectModel={props.onSelectModel}
+              thinkingLevels={props.thinkingLevels} selectedThinkingLevel={props.selectedThinkingLevel}
+              thinkingLabel={selectedThinkingLabel()} onSelectThinkingLevel={props.onSelectThinkingLevel}
+              permissionMode={props.permissionMode} onSelectPermissionMode={props.onSelectPermissionMode}
+              permissionLocked={props.isProcessing || props.disabled} disabled={props.disabled}
+              onFile={() => fileInputRef?.click()} onAddFolder={props.onAddFolder}
+              onMention={props.projectId ? () => {
+                const text = input();
+                const pos = textareaRef?.selectionStart ?? text.length;
+                const prefix = text.slice(0, pos);
+                const insert = prefix && !/\s$/.test(prefix) ? ' @' : '@';
+                const next = prefix + insert + text.slice(textareaRef?.selectionEnd ?? pos);
+                updateInput(next);
+                textareaRef?.focus();
+                textareaRef?.setSelectionRange(pos + insert.length, pos + insert.length);
+                updateActiveMention(next, pos + insert.length);
+              } : undefined}
+              api={open => { openMobile = open; }}
+            />
+          }>
+            <button class="input-toolbar-btn" title="Add images, PDFs, or files (10 MB each, 16 MB total)" aria-label="Add attachments" disabled={props.disabled} onClick={() => fileInputRef?.click()}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+            <CustomSelect
+              triggerClass="model-selector"
+              value={props.selectedModel}
+              onChange={(val) => {
+                props.onSelectModel(val);
+                // Return focus to the composer after picking a model (rAF so it
+                // runs once the dropdown has closed and the DOM has reconciled).
+                requestAnimationFrame(() => textareaRef?.focus());
+              }}
+              options={props.models}
+              placeholder="Default model"
+              position="top"
+              searchable
+              searchPlaceholder="Search models..."
+              noOptionsText="No models found"
+              groupBy={(opt) => opt.provider}
+              api={(a) => { modelSelectApi = a; }}
+            />
+            <ThinkingSelector
+              levels={props.thinkingLevels}
+              selectedIndex={selectedThinkingIndex()}
+              selectedLabel={selectedThinkingLabel()}
+              open={isThinkingSliderOpen()}
+              draggedIndex={draggedThinkingIndex()}
+              containerRef={(element) => { thinkingSliderRef = element; }}
+              inputRef={(element) => { thinkingSliderInputRef = element; }}
+              onToggle={() => setIsThinkingSliderOpen((open) => !open)}
+              onUpdate={updateThinkingSlider}
+              onCommit={commitThinkingSlider}
+              onClose={() => setIsThinkingSliderOpen(false)}
+              onReturnFocus={() => requestAnimationFrame(() => textareaRef?.focus())}
+            />
+            <PermissionModeSelector
+              value={props.permissionMode}
+              onChange={(mode) => {
+                props.onSelectPermissionMode(mode);
+                requestAnimationFrame(() => textareaRef?.focus());
+              }}
+              disabled={props.isProcessing || props.disabled}
+            />
+          </Show>
         </div>
 
         <div class="input-toolbar-right">
-        <ContextIndicator context={props.contextInfo ?? null} sessionId={props.sessionId} />
+          <Show when={!mobile()}><ContextIndicator context={props.contextInfo ?? null} sessionId={props.sessionId} /></Show>
         <Show when={props.isProcessing}>
           <Show when={!isEmpty()}>
             <button

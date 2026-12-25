@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffLines } from './diff';
+import { diffLines, countLineChanges } from './diff';
 
 const counts = (rows: ReturnType<typeof diffLines>) => ({
   same: rows.filter((r) => r.type === 'same').length,
@@ -8,6 +8,18 @@ const counts = (rows: ReturnType<typeof diffLines>) => ({
 });
 
 describe('diffLines', () => {
+  it('handles large insertions without spreading rows as arguments', () => {
+    const content = 'x\n'.repeat(150_000);
+    expect(diffLines('', content)).toHaveLength(150_001);
+    expect(countLineChanges('', content)).toEqual({ added: 150_001, deleted: 0 });
+  });
+
+  it('keeps summary counts consistent with aligned rows', () => {
+    for (const text of ['', 'a\nb\nc', 'a\nx\nb\ny\nc', 'a\nc\nb', 'x\n'.repeat(100_001)]) {
+      const { add, del } = counts(diffLines('a\nb\nc', text));
+      expect(countLineChanges('a\nb\nc', text)).toEqual({ added: add, deleted: del });
+    }
+  });
   it('reports no changes for identical text', () => {
     const rows = diffLines('a\nb\nc', 'a\nb\nc');
     expect(counts(rows)).toEqual({ same: 3, add: 0, del: 0 });

@@ -50,7 +50,16 @@ Use the composer’s **+** button, drag files into chat, or paste files/images. 
 
 - `npm run dev` — dev mode (Vite + `tsx server/index.ts`)
 - `npm run build` — type-check and build frontend to `dist/`
+- `npm start` — type-check, rebuild the UI, and serve it with the backend on port 5173
 - `npm run preview` — preview the production build
+
+## Push notifications
+
+Run `npm start` and open **Settings → Notifications** over HTTPS (or localhost). Enable notifications and grant permission. If you already use tab alerts, choose **Enable push**. On iOS/iPadOS 16.4+, add Sylph to the Home Screen and launch it there first. Development mode only supports open-tab alerts.
+
+The server must stay online, but the page can close. Test by starting a task, closing Sylph, then tapping the completion alert to reopen its session. Every subscribed device receives alerts for all sessions; no chat text is sent. Use **Turn off** on each device to unsubscribe.
+
+Keep `~/.sylph/push.json` private and persistent: it holds the generated VAPID keys and device subscriptions. Set `SYLPH_PUSH_SUBJECT` to a `mailto:` contact for your deployment. Protect the entire app and API with authentication before exposing it remotely.
 
 ## Notes
 

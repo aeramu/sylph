@@ -12,6 +12,13 @@ const turn = (n: number, text = `Turn ${n}`) => [
 ];
 
 describe('turn-based history pages', () => {
+  it('does not serialize untouched output and rejects another session’s cursor', () => {
+    const messages = [...turn(1), ...turn(2), ...turn(3)];
+    Object.defineProperty(messages[2], 'content', { get() { throw new Error('read old payload'); } });
+    const recent = paginateSessionHistory(messages, 'a', { maxTurns: 1 });
+    expect(recent.page.turnOffset).toBe(2);
+    expect(() => paginateSessionHistory(messages, 'b', { before: recent.page.beforeCursor })).toThrow('Session history changed');
+  });
   it('retains the original session title even when its first turn is not loaded', () => {
     const messages = [...turn(1, 'Original request\nMore detail'), ...turn(2, 'Later request')];
     expect(sessionHistoryTitle(messages)).toBe('Original request');

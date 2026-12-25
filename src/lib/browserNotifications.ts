@@ -2,15 +2,45 @@ export type BrowserNotificationState =
   | { supported: false; permission: 'unsupported'; enabled: false }
   | { supported: true; permission: NotificationPermission; enabled: boolean };
 
-export interface SylphNotification {
-  title: string;
-  body: string;
-  tag: string;
-  sessionId?: string;
-}
+import type { SylphNotification } from '../../shared/notifications';
+export { notificationForSessionEvent, type SylphNotification } from '../../shared/notifications';
 
 const STORAGE_KEY = 'sylph.notifications.enabled';
-const INPUT_METHODS = new Set(['select', 'confirm', 'input', 'editor', 'questions']);
+const PUSH_KEY = 'sylph.notifications.push';
+
+export function pushSupported() {
+  return import.meta.env.PROD && notificationsSupported() && 'serviceWorker' in navigator && 'PushManager' in window;
+}
+
+export function pushEnabled() {
+  try { return pushSupported() && localStorage.getItem(PUSH_KEY) === 'true'; }
+  catch { return false; }
+}
+
+async function syncSubscription(sub: PushSubscription, method: 'POST' | 'DELETE') {
+  const response = await fetch('/api/push/subscription', {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub),
+  });
+  if (!response.ok) throw new Error('Push subscription sync failed');
+}
+
+export async function enablePush() {
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  const response = await fetch('/api/push/key');
+  if (!response.ok) throw new Error('Push key unavailable');
+  const { publicKey } = await response.json();
+  const sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+  await syncSubscription(sub, 'POST');
+  localStorage.setItem(PUSH_KEY, 'true');
+}
+
+export async function restorePush(registration: ServiceWorkerRegistration) {
+  if (!pushEnabled() || !getBrowserNotificationState().enabled) return;
+  const sub = await registration.pushManager.getSubscription();
+  if (sub) await syncSubscription(sub, 'POST');
+  else localStorage.removeItem(PUSH_KEY);
+}
 
 function notificationsSupported() {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -49,35 +79,18 @@ export async function enableBrowserNotifications(): Promise<BrowserNotificationS
   return getBrowserNotificationState();
 }
 
-export function disableBrowserNotifications(): BrowserNotificationState {
+export async function disableBrowserNotifications(): Promise<BrowserNotificationState> {
+  if (pushSupported()) {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const sub = await registration?.pushManager.getSubscription();
+    if (sub) {
+      await syncSubscription(sub, 'DELETE');
+      await sub.unsubscribe();
+    }
+    localStorage.removeItem(PUSH_KEY);
+  }
   if (typeof window !== 'undefined') savePreference(false);
   return getBrowserNotificationState();
-}
-
-/** Convert a live agent event into the small set of events worth interrupting the user for. */
-export function notificationForSessionEvent(
-  event: { type?: string; method?: string; sessionId?: string },
-  sessionTitle?: string,
-  failed = false,
-): SylphNotification | null {
-  const label = sessionTitle?.trim() || 'Your task';
-  if (event.type === 'extension_ui_request' && event.method && INPUT_METHODS.has(event.method)) {
-    return {
-      title: 'Sylph needs your input',
-      body: `${label} is waiting for you.`,
-      tag: `sylph-input-${event.sessionId || 'session'}`,
-      sessionId: event.sessionId,
-    };
-  }
-  if (event.type === 'agent_end') {
-    return {
-      title: failed ? 'Sylph hit a problem' : 'Sylph finished',
-      body: failed ? `${label} ended with an error.` : `${label} is ready.`,
-      tag: `sylph-complete-${event.sessionId || 'session'}`,
-      sessionId: event.sessionId,
-    };
-  }
-  return null;
 }
 
 function openSession(sessionId?: string) {
@@ -88,7 +101,7 @@ function openSession(sessionId?: string) {
 /** Show a system notification only when Sylph is not already the focused tab. */
 export async function showBrowserNotification(notification: SylphNotification): Promise<boolean> {
   const state = getBrowserNotificationState();
-  if (!state.supported || !state.enabled) return false;
+  if (!state.supported || !state.enabled || pushEnabled()) return false;
   if (document.visibilityState === 'visible' && document.hasFocus()) return false;
 
   const options: NotificationOptions = {

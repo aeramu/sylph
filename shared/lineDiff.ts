@@ -1,7 +1,8 @@
 export type DiffRow = { old?: string; new?: string; type: 'same' | 'add' | 'del' };
 
 // Line-level LCS diff producing aligned rows for a side-by-side view.
-export function diffLines(oldText: string, newText: string): DiffRow[] {
+const MAX_CELLS = 200_000;
+function changedRange(oldText: string, newText: string) {
   // Empty text is zero lines, not one empty line — a write with no prior
   // content should count as all-added, without a phantom deleted line.
   const a = oldText === '' ? [] : oldText.split('\n');
@@ -16,8 +17,31 @@ export function diffLines(oldText: string, newText: string): DiffRow[] {
   let endA = a.length, endB = b.length;
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
 
+  return { a, b, start, endA, endB };
+}
+
+// Summary requests don't need aligned rows. Keep only one LCS row and
+// use the same fallback as the viewer for large replacements.
+export function countLineChanges(oldText: string, newText: string) {
+  const { a, b, start, endA, endB } = changedRange(oldText, newText);
+  const deleted = endA - start, added = endB - start;
+  if (!deleted || !added || deleted * added > MAX_CELLS) return { added, deleted };
+  const row = new Uint32Array(added + 1);
+  for (let i = start; i < endA; i++) {
+    let diagonal = 0;
+    for (let j = 1; j <= added; j++) {
+      const above = row[j];
+      row[j] = a[i] === b[start + j - 1] ? diagonal + 1 : Math.max(above, row[j - 1]);
+      diagonal = above;
+    }
+  }
+  return { added: added - row[added], deleted: deleted - row[added] };
+}
+
+export function diffLines(oldText: string, newText: string): DiffRow[] {
+  const { a, b, start, endA, endB } = changedRange(oldText, newText);
   const rows: DiffRow[] = a.slice(0, start).map((line): DiffRow => ({ old: line, new: line, type: 'same' }));
-  rows.push(...diffLinesCore(a.slice(start, endA), b.slice(start, endB)));
+  for (const row of diffLinesCore(a.slice(start, endA), b.slice(start, endB))) rows.push(row);
   for (let i = endA; i < a.length; i++) rows.push({ old: a[i], new: a[i], type: 'same' });
   return rows;
 }
@@ -26,7 +50,7 @@ function diffLinesCore(a: string[], b: string[]): DiffRow[] {
   const m = a.length, n = b.length;
 
   // Guard against pathological O(m*n) blowups on huge edits.
-  if (m * n > 200000) {
+  if (!m || !n || m * n > MAX_CELLS) {
     return [
       ...a.map((line): DiffRow => ({ old: line, type: 'del' })),
       ...b.map((line): DiffRow => ({ new: line, type: 'add' })),

@@ -1,5 +1,5 @@
 import { getEdits } from './toolEdits.ts';
-import { diffLines } from './lineDiff.ts';
+import { countLineChanges } from './lineDiff.ts';
 
 export interface DiffTool {
   id?: string;
@@ -59,13 +59,7 @@ function addBlock(summary: DiffSummary, path: string, block: DiffBlock) {
 }
 
 function blockFromTexts(oldText: string, newText: string): DiffBlock {
-  let added = 0;
-  let deleted = 0;
-  for (const row of diffLines(oldText, newText)) {
-    if (row.type === 'add') added++;
-    else if (row.type === 'del') deleted++;
-  }
-  return { oldText, newText, added, deleted };
+  return { oldText, newText, ...countLineChanges(oldText, newText) };
 }
 
 // The full file content from a read tool call, or null if the read can't

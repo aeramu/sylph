@@ -11,6 +11,8 @@ export default defineConfig({
     // Browser mode supplies the DOM through Playwright. Declaring the runner's
     // base environment avoids Vitest's default jsdom install check.
     environment: 'node',
+    // Keep Chromium layout and animation-frame tests off competing pages.
+    fileParallelism: false,
     browser: {
       enabled: true,
       provider: playwright(),

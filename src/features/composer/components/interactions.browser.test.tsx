@@ -108,6 +108,7 @@ describe('Composer', () => {
       />
     ));
 
+    document.querySelector<HTMLTextAreaElement>('.input-field')!.focus();
     await userEvent.click(page.getByRole('button', { name: 'Send message' }));
     expect(submitted).toEqual([expect.objectContaining({ id: 'comment-1', path: 'src/api.ts', comment: 'Keep the fallback.' })]);
   });
@@ -133,7 +134,8 @@ describe('Composer', () => {
     expect(icon()).toBe(hand);
   });
 
-  it('changes the permission mode from the composer dropdown', async () => {
+  it('changes the permission mode from the desktop composer dropdown', async () => {
+    await page.viewport(1024, 740);
     let selected = 'safe';
     mount(() => (
       <Composer

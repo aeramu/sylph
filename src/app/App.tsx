@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount, lazy, Show, Suspense } from 'solid-js
 import type { DraftSession } from '../types';
 import SessionSidebar from '../features/sessions/SessionSidebar';
 import { startPointerResize } from '../lib/resize';
+import { createSidebarSwipe } from './sidebarSwipe';
 import './App.css';
 
 const ChatInterface = lazy(() => import('../features/chat/ChatInterface'));
@@ -73,6 +74,12 @@ function App() {
     });
   });
 
+  const swipe = createSidebarSwipe(
+    () => !showSettings() && window.matchMedia('(max-width: 768px)').matches,
+    sidebarOpen,
+    setSidebarOpen,
+  );
+
   const toggleSidebar = () => {
     if (window.matchMedia('(max-width: 768px)').matches) {
       setSidebarOpen(o => !o);
@@ -106,6 +113,10 @@ function App() {
     <div
       class={`app-layout ${sidebarOpen() ? 'sidebar-open' : ''} ${sidebarCollapsed() ? 'sidebar-collapsed' : ''}`}
       style={`--sidebar-width: ${sidebarWidth()}px`}
+      on:touchstart={swipe.start}
+      on:touchmove={swipe.move}
+      on:touchend={swipe.end}
+      on:touchcancel={swipe.cancel}
     >
       <button
         class="sidebar-toggle sidebar-toggle-external"
